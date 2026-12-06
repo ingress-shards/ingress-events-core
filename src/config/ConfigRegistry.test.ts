@@ -120,7 +120,7 @@ describe("ConfigRegistry", () => {
         const schedule = londonConfig!.timeline;
         expect(schedule.start).toBe(startMs);
         expect(schedule.preEventCutoff).toBe(startMs - 2 * 60 * 60 * 1000);
-        expect(schedule.jumpGroupSize).toBe(3);
+        expect(registry.getSeasonEvent("site-london")?.mechanics.shards?.jumpGroupSize).toBe(3);
         
         // Final wave endOffset is 45 mins (from target-mech, Math.max of 35 and 45)
         expect(schedule.end).toBe(startMs + 45 * 60 * 1000);
@@ -297,5 +297,38 @@ describe("ConfigRegistry", () => {
         // Full lifecycle end and wave end remain at despawn (+420m / 21:00 local)
         expect(perthConfig!.timeline.end).toBe(perthConfig!.timeline.start + 420 * 60 * 1000);
         expect(perthConfig!.timeline.shards[0]!.end).toBe(perthConfig!.timeline.start + 420 * 60 * 1000);
+    });
+
+    it("resolves SeasonEvent mechanics and scoring config by siteId via getSeasonEvent", () => {
+        const registry = new ConfigRegistry(
+            realBlueprints as EventBlueprints,
+            realManifest as SeasonManifest,
+            realGeocode as SeasonGeocode
+        );
+
+        // Pre-2026 Anomaly (default_jump only, no goalRules, no seasonPoints)
+        const erasedMemAnomaly = registry.getSitesForSeason("2024-erasedmem")
+            .find((site) => site.geocode.eventType === "ANOMALY");
+        expect(erasedMemAnomaly).toBeDefined();
+        const erasedAnomalyScoring = registry.getSeasonEvent(erasedMemAnomaly!.geocode.id)?.mechanics.shards?.scoring;
+        expect(erasedAnomalyScoring?.linkRules).toEqual(["default_jump"]);
+        expect(erasedAnomalyScoring?.goalRules).toBeUndefined();
+        expect(erasedAnomalyScoring?.seasonPoints).toBeUndefined();
+        expect(erasedAnomalyScoring?.wavePointAggregation).toBeUndefined();
+
+        // Skirmish (skirmish_jump_0.5p)
+        const erasedMemSkirmish = registry.getSitesForSeason("2024-erasedmem")
+            .find((site) => site.geocode.eventType === "SKIRMISH");
+        expect(erasedMemSkirmish).toBeDefined();
+        const erasedSkirmishScoring = registry.getSeasonEvent(erasedMemSkirmish!.geocode.id)?.mechanics.shards?.scoring;
+        expect(erasedSkirmishScoring?.linkRules).toEqual(["skirmish_jump_0.5p"]);
+
+        // 2026 Orion Anomaly -> has wavePointAggregation and goalRules + seasonPoints
+        const orionEvent = registry.getSeasonEvent("2026-orion-jersey-city");
+        expect(orionEvent?.mechanics.shards?.scoring.wavePointAggregation?.length).toBeGreaterThan(1);
+        expect(orionEvent?.mechanics.shards?.scoring.goalRules?.length).toBeGreaterThan(0);
+        expect(orionEvent?.mechanics.shards?.scoring.seasonPoints).toBeDefined();
+
+        expect(registry.getSeasonEvent("unknown-site")).toBeUndefined();
     });
 });

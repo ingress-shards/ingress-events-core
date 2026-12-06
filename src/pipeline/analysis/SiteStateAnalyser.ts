@@ -30,8 +30,8 @@ export class SiteStateAnalyser {
         let seasonPointsTotal: number | undefined;
 
         if (siteConfig && this.registry) {
-            const season = this.registry.getSeasonMetadata(siteConfig.seasonId);
-            const event = season?.events?.find(event_ => event_.eventType === siteConfig.geocode?.eventType);
+            const siteId = siteConfig.geocode?.id;
+            const event = siteId ? this.registry.getSeasonEvent(siteId) : undefined;
             const scoring = event?.mechanics?.shards?.scoring;
             if (scoring) {
                 wavePointAggregation = scoring.wavePointAggregation;

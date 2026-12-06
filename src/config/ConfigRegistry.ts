@@ -99,7 +99,7 @@ export class ConfigRegistry {
             const waveEnd = startMs + w.endOffset * MS_PER_MINUTE;
 
             const shardsActions: ScheduledShardAction[] = (targetMechanics?.waveActions ?? []).map(action => ({
-                action: action.action as any,
+                action: action.action,
                 time: waveStart + action.time * MS_PER_MINUTE
             }));
 
@@ -117,14 +117,12 @@ export class ConfigRegistry {
         const activeDurationMinutes = shardWaves.length > 0 && jumpOffsets.length > 0
             ? Math.max(...shardWaves.map((w) => w.startOffset)) + Math.max(...jumpOffsets) + 1
             : maxEndOffsetMinutes;
-        const jumpGroupSize = event.mechanics.shards?.jumpGroupSize;
 
         return {
             start: startMs,
             preEventCutoff: preEventCutoffMs,
             end: endMs,
             activeDurationMinutes,
-            ...(jumpGroupSize !== undefined && { jumpGroupSize }),
             shards,
             ...(targets.length > 0 && { targets })
         };
@@ -132,6 +130,14 @@ export class ConfigRegistry {
 
     public getSiteConfig(siteId: SiteId): SiteConfig | undefined {
         return this.sites.get(siteId);
+    }
+
+    public getSeasonEvent(siteId: SiteId): SeasonEvent | undefined {
+        const siteConfig = this.sites.get(siteId);
+        if (!siteConfig) return undefined;
+        return this.seasons.get(siteConfig.seasonId)?.events.find(
+            (event) => event.eventType === siteConfig.geocode.eventType,
+        );
     }
 
     /**

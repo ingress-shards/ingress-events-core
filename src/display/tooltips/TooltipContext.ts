@@ -39,8 +39,7 @@ export const resolveSiteContext = async (
     if (!siteConfig) return;
 
     const siteState = await getSiteState(siteId);
-    const season = configRegistry.getSeasonMetadata(siteConfig.seasonId);
-    const seasonEvent = season?.events.find((eventItem) => eventItem.eventType === siteConfig.geocode.eventType);
+    const seasonEvent = configRegistry.getSeasonEvent(siteId);
 
     return {
         siteConfig,

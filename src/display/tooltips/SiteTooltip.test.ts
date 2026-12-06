@@ -92,7 +92,7 @@ describe("createSiteTooltipResolver", () => {
     const mockRegistry = {
         blueprints: { events: { ANOMALY: { label: "Anomaly" } } },
         getSiteConfig: (siteId: string) => (siteId === "site-london" ? siteConfig : undefined),
-        getSeasonMetadata: () => undefined,
+        getSeasonEvent: () => undefined,
     } as unknown as ConfigRegistry;
 
     it("resolves upcoming site tooltip when siteState is absent", async () => {

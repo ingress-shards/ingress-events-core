@@ -13,6 +13,7 @@ export interface LinkScoringTooltipOptions {
     waveState: WaveState;
     faction: FactionId;
     linkRules: Record<string, ShardLinkScoringRule>;
+    jumpGroupSize?: number | undefined;
 }
 
 /**
@@ -23,9 +24,9 @@ export const renderLinkScoringTooltip = ({
     waveState,
     faction,
     linkRules,
+    jumpGroupSize = 1,
 }: LinkScoringTooltipOptions): string => {
     const timeZone = siteConfig.geocode.timeZone ?? "UTC";
-    const jumpGroupSize = siteConfig.timeline.jumpGroupSize ?? 1;
     const factionClass = faction.toLowerCase();
     const groups = getShardJumpGroups(waveState.shardJumpWindows, jumpGroupSize);
 
@@ -120,5 +121,6 @@ export const createLinkScoringTooltipResolver = (
         waveState: context.waveState,
         faction: context.faction,
         linkRules,
+        jumpGroupSize: context.seasonEvent?.mechanics.shards?.jumpGroupSize,
     });
 };

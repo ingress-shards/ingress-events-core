@@ -51,18 +51,40 @@ describe("renderGoalScoringTooltip", () => {
         expect(html).toContain("Big Ben");
         expect(html).toContain("2 (1)");
     });
+
+    it("escapes quotes, ampersands, and angle brackets in portal names", () => {
+        const waveState: WaveState = {
+            points: {},
+            shardJumpWindows: [
+                {
+                    jumpNumber: 1,
+                    scheduledStart: 1_780_315_200_000,
+                    actualEnd: 1_780_315_200_000,
+                    actionCount: 1,
+                    goalsBreakdown: { ENL: [{ portalId: 102, scoredCount: 1 }] },
+                },
+            ],
+        };
+
+        const html = renderGoalScoringTooltip({
+            siteConfig,
+            waveState,
+            faction: "ENL",
+            portals: { 102: { title: `St. Mary's "Old" Hall & <Park>`, latE6: 0, lngE6: 0 } },
+        });
+        expect(html).toContain('title="St. Mary&#39;s &quot;Old&quot; Hall &amp; &lt;Park&gt;"');
+        expect(html).toContain(">St. Mary&#39;s &quot;Old&quot; Hall &amp; &lt;Park&gt;</td>");
+        expect(html).not.toContain("<Park>");
+    });
 });
 
 describe("createGoalScoringTooltipResolver", () => {
     const mockRegistry = {
         blueprints: { goalScoringRules: { goal_rule: { label: "Target Goal", points: 5 } } },
         getSiteConfig: (siteId: string) => (siteId === "site-1" ? siteConfig : undefined),
-        getSeasonMetadata: (seasonId: string) =>
-            seasonId === "season-1"
-                ? {
-                    id: "season-1",
-                    events: [{ eventType: "SKIRMISH", mechanics: { shards: { scoring: { goalRules: ["goal_rule"] } } } }],
-                }
+        getSeasonEvent: (siteId: string) =>
+            siteId === "site-1"
+                ? { eventType: "SKIRMISH", mechanics: { shards: { jumpGroupSize: 2, scoring: { goalRules: ["goal_rule"] } } } }
                 : undefined,
     } as unknown as ConfigRegistry;
 
@@ -81,19 +103,27 @@ describe("createGoalScoringTooltipResolver", () => {
                             actionCount: 2,
                             goalsBreakdown: { ENL: [{ portalId: 101, scoredCount: 2, unscoredCount: 1 }] },
                         },
+                        {
+                            jumpNumber: 2,
+                            scheduledStart: 1_780_315_500_000,
+                            actualEnd: 1_780_315_500_000,
+                            actionCount: 1,
+                            goalsBreakdown: { ENL: [] },
+                        },
                     ],
                 },
             },
         },
     };
 
-    it("extracts goal rules and portals to resolve goal scoring HTML", async () => {
+    it("extracts goal rules, jumpGroupSize, and portals to resolve goal scoring HTML", async () => {
         const resolve = createGoalScoringTooltipResolver(mockRegistry, (id) => Promise.resolve(id === "site-1" ? siteState : undefined));
         const trigger = { dataset: { siteId: "site-1", wave: "1", faction: "ENL" } } as unknown as HTMLElement;
 
         const html = await resolve(trigger);
         expect(html).toContain("Target Portal (5pt)");
         expect(html).toContain("Big Ben");
+        expect(html).toContain("J1-2");
     });
 
     it("returns undefined when faction or state is missing", async () => {

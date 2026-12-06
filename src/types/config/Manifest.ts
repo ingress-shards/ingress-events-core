@@ -24,6 +24,29 @@ export interface HostSite extends SiteLocation {
 }
 
 /**
+ * Scoring rules and wave aggregation configuration for shard events.
+ * @strict
+ */
+export interface ShardScoringConfig {
+    linkRules?: string[];
+    goalRules?: string[];
+    wavePointAggregation?: number[][];
+    seasonPoints?: number;
+}
+
+/**
+ * Shard mechanics and presentation grouping configuration for a season event.
+ * @strict
+ */
+export interface ShardMechanicsConfig {
+    shardMechanics: string;
+    targetMechanics?: string;
+    /** Number of consecutive jump windows to group together in presentation views (default 1) */
+    jumpGroupSize?: number;
+    scoring: ShardScoringConfig;
+}
+
+/**
  * Event format within an Anomaly season, defining mechanics, schedule, and scoring rules.
  * @strict
  */
@@ -33,18 +56,7 @@ export interface SeasonEvent {
     startTime: string;
     /** Event mechanics configuration, including shards and their scoring rules */
     mechanics: {
-        shards?: {
-            shardMechanics: string;
-            targetMechanics?: string;
-            /** Number of consecutive jump windows to group together in presentation views (default 1) */
-            jumpGroupSize?: number;
-            scoring: {
-                linkRules?: string[];
-                goalRules?: string[];
-                wavePointAggregation?: number[][];
-                seasonPoints?: number;
-            };
-        };
+        shards?: ShardMechanicsConfig;
     };
     /** Optional specific dates and locations for this event */
     schedule?: {

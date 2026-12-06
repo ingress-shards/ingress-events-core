@@ -130,7 +130,7 @@ describe("SiteStateAnalyser", () => {
                     }
                 };
             },
-            getSeasonMetadata: () => undefined
+            getSeasonEvent: () => undefined
         };
 
         const analyser = new SiteStateAnalyser(mockConfig as unknown as ConfigRegistry);

@@ -67,7 +67,7 @@ describe("createPathTooltipResolver", () => {
     const mockRegistry = {
         blueprints: {},
         getSiteConfig: (siteId: string) => (siteId === "site-1" ? siteConfig : undefined),
-        getSeasonMetadata: () => undefined,
+        getSeasonEvent: () => undefined,
     } as unknown as ConfigRegistry;
 
     const siteState: SiteState = {

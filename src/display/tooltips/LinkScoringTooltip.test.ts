@@ -58,12 +58,9 @@ describe("createLinkScoringTooltipResolver", () => {
     const mockRegistry = {
         blueprints: { linkScoringRules: { default_jump: { label: "Jump", points: 1 } } },
         getSiteConfig: (siteId: string) => (siteId === "site-1" ? siteConfig : undefined),
-        getSeasonMetadata: (seasonId: string) =>
-            seasonId === "season-1"
-                ? {
-                    id: "season-1",
-                    events: [{ eventType: "SKIRMISH", mechanics: { shards: { scoring: { linkRules: ["default_jump"] } } } }],
-                }
+        getSeasonEvent: (siteId: string) =>
+            siteId === "site-1"
+                ? { eventType: "SKIRMISH", mechanics: { shards: { jumpGroupSize: 2, scoring: { linkRules: ["default_jump"] } } } }
                 : undefined,
     } as unknown as ConfigRegistry;
 
@@ -81,19 +78,27 @@ describe("createLinkScoringTooltipResolver", () => {
                             actionCount: 3,
                             linksBreakdown: { RES: { default_jump: 2 } },
                         },
+                        {
+                            jumpNumber: 2,
+                            scheduledStart: 1_780_315_500_000,
+                            actualEnd: 1_780_315_500_000,
+                            actionCount: 1,
+                            linksBreakdown: { RES: { default_jump: 1 } },
+                        },
                     ],
                 },
             },
         },
     };
 
-    it("extracts link rules to resolve link scoring HTML", async () => {
+    it("extracts link rules and jumpGroupSize to resolve link scoring HTML", async () => {
         const resolve = createLinkScoringTooltipResolver(mockRegistry, (id) => Promise.resolve(id === "site-1" ? siteState : undefined));
         const trigger = { dataset: { siteId: "site-1", wave: "1", faction: "RES" } } as unknown as HTMLElement;
 
         const html = await resolve(trigger);
         expect(html).toContain("Jump (1pt)");
-        expect(html).toContain("2 pts");
+        expect(html).toContain("3 pts");
+        expect(html).toContain("J1-2");
     });
 
     it("returns undefined when faction or wave state is missing", async () => {

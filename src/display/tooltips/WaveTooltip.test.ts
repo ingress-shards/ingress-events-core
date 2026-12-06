@@ -4,7 +4,7 @@ import type { ConfigRegistry } from "../../config/ConfigRegistry.js";
 import type { SiteConfig } from "../../config/SiteConfig.js";
 import type { SiteState, WaveState } from "../../sites/Site.js";
 
-const createSiteConfig = (jumpGroupSize?: number): SiteConfig => ({
+const createSiteConfig = (waveCount = 2): SiteConfig => ({
     seasonId: "season-1",
     geocode: {
         id: "site-1",
@@ -19,22 +19,23 @@ const createSiteConfig = (jumpGroupSize?: number): SiteConfig => ({
     timeline: {
         start: 1_780_315_200_000,
         preEventCutoff: 1_780_308_000_000,
-        end: 1_780_317_000_000,
-        activeDurationMinutes: 30,
-        ...(jumpGroupSize !== undefined && { jumpGroupSize }),
-        shards: [
-            {
-                waveNumber: 1,
-                start: 1_780_315_200_000,
-                end: 1_780_317_000_000,
+        end: 1_780_315_200_000 + waveCount * 1_800_000,
+        activeDurationMinutes: waveCount * 30,
+        shards: Array.from({ length: waveCount }, (_, index) => {
+            const waveNumber = index + 1;
+            const start = 1_780_315_200_000 + index * 1_800_000;
+            return {
+                waveNumber,
+                start,
+                end: start + 1_800_000,
                 expectedShards: 5,
-            },
-        ],
+            };
+        }),
     },
 });
 
 describe("renderWaveTooltip", () => {
-    it("renders wave summary, jump counts, and extended duration warning", () => {
+    it("renders wave summary, jump counts, and extended duration warning for multi-wave sites", () => {
         const waveState: WaveState = {
             points: {},
             shardJumpWindows: [
@@ -46,12 +47,26 @@ describe("renderWaveTooltip", () => {
         };
 
         const html = renderWaveTooltip({ siteConfig: createSiteConfig(), waveNum: 1, waveState });
-        expect(html).toContain("Wave 1 Summary");
+        expect(html).toContain("<strong>Wave 1 Summary</strong>");
         expect(html).toContain("Shards: 5");
         expect(html).toContain("<th>Duration</th>");
         expect(html).toContain('<td class="tooltip-mismatch">1m 15s</td>');
         expect(html).toContain("<td>25s</td>");
         expect(html).toContain("<td>-</td>");
+    });
+
+    it("renders Jump Summary heading for single-wave sites", () => {
+        const waveState: WaveState = {
+            points: {},
+            shardJumpWindows: [
+                { jumpNumber: 1, scheduledStart: 1_780_315_200_000, actualEnd: 1_780_315_210_000, actionCount: 3 },
+            ],
+            statistics: { shards: { moving: 3, nonMoving: 0 }, links: 2, paths: 1, targets: 0 },
+        };
+
+        const html = renderWaveTooltip({ siteConfig: createSiteConfig(1), waveNum: 1, waveState });
+        expect(html).toContain("<strong>Jump Summary</strong>");
+        expect(html).not.toContain("Wave 1 Summary");
     });
 
     it("omits Duration column when grouped by jumpGroupSize", () => {
@@ -64,7 +79,7 @@ describe("renderWaveTooltip", () => {
             statistics: { shards: { moving: 4, nonMoving: 0 }, links: 4, paths: 2, targets: 0 },
         };
 
-        const html = renderWaveTooltip({ siteConfig: createSiteConfig(2), waveNum: 1, waveState });
+        const html = renderWaveTooltip({ siteConfig: createSiteConfig(), waveNum: 1, waveState, jumpGroupSize: 2 });
         expect(html).toContain("J1-2");
         expect(html).not.toContain("<th>Duration</th>");
     });
@@ -74,7 +89,10 @@ describe("createWaveTooltipResolver", () => {
     const siteConfig = createSiteConfig();
     const mockRegistry = {
         getSiteConfig: (siteId: string) => (siteId === "site-1" ? siteConfig : undefined),
-        getSeasonMetadata: () => undefined,
+        getSeasonEvent: (siteId: string) =>
+            siteId === "site-1"
+                ? { eventType: "SKIRMISH", mechanics: { shards: { jumpGroupSize: 2, scoring: {} } } }
+                : undefined,
     } as unknown as ConfigRegistry;
 
     const siteState: SiteState = {
@@ -85,6 +103,7 @@ describe("createWaveTooltipResolver", () => {
                     points: {},
                     shardJumpWindows: [
                         { jumpNumber: 1, scheduledStart: 1_780_315_200_000, actualEnd: 1_780_315_210_000, actionCount: 2 },
+                        { jumpNumber: 2, scheduledStart: 1_780_315_500_000, actualEnd: 1_780_315_510_000, actionCount: 3 },
                     ],
                     statistics: { shards: { moving: 3, nonMoving: 0 }, links: 1, paths: 1, targets: 0 },
                 },
@@ -92,13 +111,14 @@ describe("createWaveTooltipResolver", () => {
         },
     };
 
-    it("resolves rendered wave tooltip HTML for matching site and wave", async () => {
+    it("resolves rendered wave tooltip HTML for matching site and wave using event jumpGroupSize", async () => {
         const resolve = createWaveTooltipResolver(mockRegistry, (id) => Promise.resolve(id === "site-1" ? siteState : undefined));
         const trigger = { dataset: { siteId: "site-1", wave: "1" } } as unknown as HTMLElement;
 
         const html = await resolve(trigger);
         expect(html).toContain("Wave 1 Summary");
         expect(html).toContain("Shards: 3");
+        expect(html).toContain("J1-2");
     });
 
     it("returns undefined when dataset, config, or wave state is missing", async () => {

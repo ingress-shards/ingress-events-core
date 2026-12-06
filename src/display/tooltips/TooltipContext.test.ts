@@ -13,14 +13,13 @@ const mockRegistry = {
                 timeline: {
                     start: 1_780_315_200_000,
                     activeDurationMinutes: 180,
-                    jumpGroupSize: 2,
                     shards: [{ waveNumber: 1, start: 1_780_315_200_000, end: 1_780_317_000_000, expectedShards: 3, shardsActions: [] }],
                 },
             }
             : undefined,
-    getSeasonMetadata: (seasonId: string) =>
-        seasonId === "season-1"
-            ? { id: "season-1", events: [{ eventType: "SKIRMISH", mechanics: {} }] }
+    getSeasonEvent: (siteId: string) =>
+        siteId === "site-1"
+            ? { eventType: "SKIRMISH", mechanics: { shards: { jumpGroupSize: 2, scoring: {} } } }
             : undefined,
 } as unknown as ConfigRegistry;
 
@@ -43,7 +42,7 @@ describe("TooltipContext resolvers", () => {
         expect(context).toBeDefined();
         expect(context?.siteState).toBeUndefined();
         expect(context?.siteConfig.geocode.timeZone).toBe("Europe/London");
-        expect(context?.siteConfig.timeline.jumpGroupSize).toBe(2);
+        expect(context?.seasonEvent?.mechanics.shards?.jumpGroupSize).toBe(2);
 
         expect(await resolveSiteContext({ dataset: {} } as unknown as HTMLElement, mockRegistry, () => undefined)).toBeUndefined();
         expect(await resolveSiteContext({ dataset: { siteId: "missing" } } as unknown as HTMLElement, mockRegistry, () => undefined)).toBeUndefined();

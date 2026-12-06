@@ -10,6 +10,7 @@ export interface WaveTooltipOptions {
     siteConfig: SiteConfig;
     waveNum: number;
     waveState: WaveState;
+    jumpGroupSize?: number | undefined;
 }
 
 /**
@@ -19,9 +20,9 @@ export const renderWaveTooltip = ({
     siteConfig,
     waveNum,
     waveState,
+    jumpGroupSize = 1,
 }: WaveTooltipOptions): string => {
     const timeZone = siteConfig.geocode.timeZone ?? "UTC";
-    const jumpGroupSize = siteConfig.timeline.jumpGroupSize ?? 1;
     const waveTimeline = siteConfig.timeline.shards.find((shardWave) => shardWave.waveNumber === waveNum);
     const hasTargets = (siteConfig.timeline.targets?.length ?? 0) > 0;
 
@@ -58,11 +59,12 @@ export const renderWaveTooltip = ({
     const startTimeStr = waveTimeline ? formatTime(waveTimeline.start, timeZone) : "?";
     const endTimeStr = waveTimeline ? formatTime(waveTimeline.end, timeZone) : "?";
     const waveItemsHtml = hasTargets ? `Shards: ${shards} / Targets: ${targets}` : `Shards: ${shards}`;
+    const heading = siteConfig.timeline.shards.length <= 1 ? "Jump Summary" : `Wave ${waveNum} Summary`;
 
     return `
         <div class="tooltip tooltip-wave">
             <header class="tooltip-header">
-                <strong>Wave ${waveNum} Summary</strong>
+                <strong>${heading}</strong>
                 <time>${startTimeStr} - ${endTimeStr}</time>
                 <small>${waveItemsHtml}</small>
             </header>
@@ -88,5 +90,8 @@ export const createWaveTooltipResolver = (
     const context = await resolveWaveContext(trigger, configRegistry, getSiteState);
     if (!context) return;
 
-    return renderWaveTooltip(context);
+    return renderWaveTooltip({
+        ...context,
+        jumpGroupSize: context.seasonEvent?.mechanics.shards?.jumpGroupSize,
+    });
 };

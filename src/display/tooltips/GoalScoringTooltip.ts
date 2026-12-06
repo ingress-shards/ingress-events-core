@@ -6,6 +6,7 @@ import type { ObservedPortal } from "../../sites/Portal.js";
 import type { WaveState } from "../../sites/Site.js";
 import type { ShardGoalScoringRule } from "../../types/config/EventBlueprints.js";
 import { formatJumpGroupTime, getShardJumpGroups } from "../ShardJumpGrouper.js";
+import { escapeHtml } from "../Html.js";
 import { resolveFactionWaveContext } from "./TooltipContext.js";
 import type { SiteStateLookup, TooltipContentResolver } from "./TooltipHost.js";
 
@@ -15,6 +16,7 @@ export interface GoalScoringTooltipOptions {
     faction: FactionId;
     portals?: Record<PortalId, ObservedPortal> | undefined;
     goalRules?: ShardGoalScoringRule[] | undefined;
+    jumpGroupSize?: number | undefined;
 }
 
 /**
@@ -26,9 +28,9 @@ export const renderGoalScoringTooltip = ({
     faction,
     portals,
     goalRules = [],
+    jumpGroupSize = 1,
 }: GoalScoringTooltipOptions): string => {
     const timeZone = siteConfig.geocode.timeZone ?? "UTC";
-    const jumpGroupSize = siteConfig.timeline.jumpGroupSize ?? 1;
     const factionClass = faction.toLowerCase();
     const groups = getShardJumpGroups(waveState.shardJumpWindows, jumpGroupSize);
 
@@ -47,7 +49,7 @@ export const renderGoalScoringTooltip = ({
         .join("");
 
     const tableRows = [...scoredPortalsSet].map((portalId) => {
-        const portalName = portals?.[portalId]?.title ?? `Portal ${portalId}`;
+        const portalName = escapeHtml(portals?.[portalId]?.title ?? `Portal ${portalId}`);
         const cells = groups.map((group) => {
             const groupGoals = group.windows
                 .flatMap((w) => w.goalsBreakdown?.[faction] ?? [])
@@ -102,5 +104,6 @@ export const createGoalScoringTooltipResolver = (
         faction: context.faction,
         portals: context.siteState.telemetry?.portals,
         goalRules,
+        jumpGroupSize: context.seasonEvent?.mechanics.shards?.jumpGroupSize,
     });
 };

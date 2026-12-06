@@ -56,9 +56,32 @@
     color: var(--text-primary, #eeeeee);
 }
 
-.scoring-table tbody tr.scoring-total-row {
-    border-top: 1px solid var(--color-border, #555555);
+.scoring-table tfoot tr {
     font-weight: bold;
+}
+
+.scoring-table tfoot tr.scoring-footer-divider td {
+    height: 3px;
+    padding: 0;
+    font-size: 0;
+    line-height: 0;
+    border-top: hidden;
+    border-bottom: hidden;
+    background: #888888;
+}
+
+.scoring-table tbody tr.scoring-group-divider td {
+    border-top: 2px solid #666666;
+}
+
+.scoring-table.scoring-table-single-wave {
+    border: none;
+}
+
+.scoring-table.scoring-table-single-wave thead tr:first-child th:first-child {
+    background: transparent;
+    border-top: none;
+    border-left: none;
 }
 
 [data-tooltip-type] {
@@ -68,6 +91,7 @@
 .scoring-clickable {
     position: relative;
     display: inline-block;
+    line-height: 1.15;
     pointer-events: none;
 }
 
@@ -116,6 +140,8 @@
 .tooltip-overlay {
     position: absolute;
     z-index: 20000;
+    max-width: calc(100vw - 16px);
+    max-width: calc(100dvw - 16px);
     opacity: 0;
     visibility: hidden;
     transition: opacity 0.15s ease, visibility 0s linear 0.15s;
@@ -137,6 +163,11 @@
     border-radius: 8px;
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
     box-sizing: border-box;
+    max-width: 100%;
+    max-height: calc(100vh - 16px);
+    max-height: calc(100dvh - 16px);
+    overflow: auto;
+    overscroll-behavior: contain;
 }
 
 .tooltip-overlay > .tooltip.faction-res {
@@ -163,9 +194,9 @@
     color: var(--color-res, #0088ff);
 }
 
-.tooltip-wave { min-width: 160px; max-width: 280px; }
-.tooltip-goals { min-width: 300px; }
-.tooltip-links { min-width: 340px; }
+.tooltip-wave { min-width: min(160px, calc(100vw - 16px)); max-width: min(280px, calc(100vw - 16px)); }
+.tooltip-goals { min-width: min(300px, calc(100vw - 16px)); }
+.tooltip-links { min-width: min(340px, calc(100vw - 16px)); }
 
 .tooltip-header {
     text-align: center;

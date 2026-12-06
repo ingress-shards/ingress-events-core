@@ -28,8 +28,6 @@ export interface SiteTimeline {
     end: number;
     /** Active gameplay duration of the event in minutes (to 1 minute after the final jump, excluding stationary despawn periods) */
     activeDurationMinutes: number;
-    /** Number of consecutive jump windows to group together in presentation views */
-    jumpGroupSize?: number;
     /** Ordered timeline of shard waves and their scheduled movements */
     shards: ShardWaveTimeline[];
     /** Ordered timeline of target waves and their active windows */

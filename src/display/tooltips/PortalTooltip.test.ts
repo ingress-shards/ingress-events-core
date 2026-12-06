@@ -60,7 +60,7 @@ describe("createPortalTooltipResolver", () => {
     const mockRegistry = {
         blueprints: { ornaments: { ap1: { label: "Apollo Ornament", tags: ["pre-event"], style: {} } } },
         getSiteConfig: (siteId: string) => (siteId === "site-1" ? siteConfig : undefined),
-        getSeasonMetadata: () => undefined,
+        getSeasonEvent: () => undefined,
     } as unknown as ConfigRegistry;
 
     const siteState: SiteState = {
