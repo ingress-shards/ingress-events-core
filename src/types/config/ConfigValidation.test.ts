@@ -54,7 +54,7 @@ describe("Strict Configuration Validation", () => {
                     return Object.values(blueprints.ornaments).every((o) => o.tags.length > 0);
                 },
                 {
-                    message: "Every ornament must have at least one categorization tag.",
+                    error: "Every ornament must have at least one categorization tag.",
                 },
             )
             // We must have coverage for the core mechanics
@@ -72,7 +72,7 @@ describe("Strict Configuration Validation", () => {
                     return required.every((tag) => activeTags.has(tag));
                 },
                 {
-                    message: "Blueprints must provide coverage for target, battle-beacon, and pre-event tags.",
+                    error: "Blueprints must provide coverage for target, battle-beacon, and pre-event tags.",
                 },
             )
             .safeParse(blueprintsJson);
