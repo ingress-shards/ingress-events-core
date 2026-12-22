@@ -1,4 +1,4 @@
-import type { WaveState } from "../../sites/Site.js";
+import { isWaveObserved, type WaveState } from "../../sites/Wave.js";
 import type { ShardWaveTimeline } from "../../config/SiteConfig.js";
 import type { ShardJumpWindowBuilder } from "./ShardJumpWindowBuilder.js";
 import type { StatisticsCalculator } from "./StatisticsCalculator.js";
@@ -16,20 +16,19 @@ export class WaveAnalyser {
         }
 
         for (const wave of waves) {
-            const { shardJumpWindows, points } = this.jumpWindowBuilder.buildWaveWindows(wave);
-            if (shardJumpWindows.length === 0) {
-                continue;
-            }
+            const { shardJumpWindows, wavePoints } = this.jumpWindowBuilder.buildWaveJumpWindows(wave);
 
             const statistics = this.statisticsCalculator?.calculateWaveStatistics(wave);
-
-            waveStates[wave.waveNumber] = {
-                points,
+            const waveState: WaveState = {
+                points: wavePoints,
                 shardJumpWindows,
-                ...(statistics && { statistics }),
+                statistics,
             };
-        }
 
+            if (isWaveObserved(waveState)) {
+                waveStates[wave.waveNumber] = waveState;
+            }
+        }
         return waveStates;
     }
 }

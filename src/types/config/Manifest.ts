@@ -31,7 +31,10 @@ export interface ShardScoringConfig {
     linkRules?: string[];
     goalRules?: string[];
     wavePointAggregation?: number[][];
-    seasonPoints?: number;
+    /** Fixed season-points pool split proportionally by faction ratio (omitted = raw points count 1:1) */
+    seasonPointsPool?: number;
+    /** Whether scored points count toward season standings (default: true; set false for field tests) */
+    awardsSeasonPoints?: boolean;
 }
 
 /**
@@ -43,7 +46,7 @@ export interface ShardMechanicsConfig {
     targetMechanics?: string;
     /** Number of consecutive jump windows to group together in presentation views (default 1) */
     jumpGroupSize?: number;
-    scoring: ShardScoringConfig;
+    scoring?: ShardScoringConfig;
 }
 
 /**

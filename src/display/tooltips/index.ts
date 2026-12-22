@@ -1,4 +1,5 @@
 export * from "./GoalScoringTooltip.js";
+export * from "./JumpsTooltip.js";
 export * from "./LinkScoringTooltip.js";
 export * from "./PathTooltip.js";
 export * from "./PortalTooltip.js";

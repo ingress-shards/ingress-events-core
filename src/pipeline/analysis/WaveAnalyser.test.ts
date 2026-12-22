@@ -21,41 +21,52 @@ describe("WaveAnalyser", () => {
         shardsActions: [{ action: "despawn", time: 2500 }]
     };
 
-    it("should assemble WaveStates across waves and short-circuit empty waves", () => {
+    it("should assemble WaveStates across waves and omit empty waves", () => {
         const mockWindows = [
             {
                 scheduledStart: 1500,
                 actualEnd: 1500,
-                jumpNumber: 1,
+                windowNumber: 1,
                 actionCount: 1,
-                points: { total: { RES: 2 } }
+                scoring: { jumpsBreakdown: { RES: { jump_any_1p: 2 } } }
             }
         ];
         const mockPoints = {
-            total: { RES: 2 },
-            links: { RES: 2 }
+            total: { RES: 2, ENL: 0 },
+            jumps: { RES: 2, ENL: 0 }
         };
         const mockWaveStats = {
-            shards: { moving: 1, nonMoving: 4 },
-            links: 1,
-            paths: 1
+            telemetry: {
+                shards: { moving: 1, nonMoving: 4 },
+                links: 1,
+                paths: 1
+            }
         };
 
         const mockJumpWindowBuilder = {
-            buildWaveWindows: vi.fn()
-                .mockReturnValueOnce({ shardJumpWindows: mockWindows, points: mockPoints })
-                .mockReturnValueOnce({ shardJumpWindows: [], points: {} })
+            buildWaveJumpWindows: vi.fn()
+                .mockReturnValueOnce({ shardJumpWindows: mockWindows, wavePoints: mockPoints })
+                .mockReturnValueOnce({ shardJumpWindows: [] })
         } as unknown as ShardJumpWindowBuilder;
 
         const mockStatsCalculator = {
-            calculateWaveStatistics: vi.fn().mockReturnValue(mockWaveStats)
+            calculateWaveStatistics: vi.fn()
+                .mockReturnValueOnce(mockWaveStats)
+                .mockReturnValueOnce({
+                    telemetry: {
+                        shards: { moving: 0, nonMoving: 0 },
+                        links: 0,
+                        paths: 0
+                    }
+                })
         } as unknown as StatisticsCalculator;
 
         const analyser = new WaveAnalyser(mockJumpWindowBuilder, mockStatsCalculator);
 
         const waveStates = analyser.analyse([wave1, wave2Empty]);
 
-        expect(mockJumpWindowBuilder.buildWaveWindows).toHaveBeenCalledTimes(2);
+        expect(mockJumpWindowBuilder.buildWaveJumpWindows).toHaveBeenCalledTimes(2);
+        expect(mockStatsCalculator.calculateWaveStatistics).toHaveBeenCalledTimes(2);
         expect(mockStatsCalculator.calculateWaveStatistics).toHaveBeenCalledWith(wave1);
 
         expect(Object.keys(waveStates)).toEqual(["1"]);
@@ -63,6 +74,66 @@ describe("WaveAnalyser", () => {
             points: mockPoints,
             shardJumpWindows: mockWindows,
             statistics: mockWaveStats
+        });
+    });
+
+    it("should retain a wave with spawned shards even before any jump window occurs", () => {
+        const preJumpWaveStats = {
+            telemetry: {
+                shards: { moving: 0, nonMoving: 3 },
+                links: 0,
+                paths: 0,
+                targets: 2
+            }
+        };
+
+        const mockJumpWindowBuilder = {
+            buildWaveJumpWindows: vi.fn().mockReturnValueOnce({ shardJumpWindows: [] })
+        } as unknown as ShardJumpWindowBuilder;
+
+        const mockStatsCalculator = {
+            calculateWaveStatistics: vi.fn().mockReturnValueOnce(preJumpWaveStats)
+        } as unknown as StatisticsCalculator;
+
+        const analyser = new WaveAnalyser(mockJumpWindowBuilder, mockStatsCalculator);
+
+        const waveStates = analyser.analyse([wave1]);
+
+        expect(Object.keys(waveStates)).toEqual(["1"]);
+        expect(waveStates[1]).toEqual({
+            points: undefined,
+            shardJumpWindows: [],
+            statistics: preJumpWaveStats
+        });
+    });
+
+    it("should retain a wave with active targets even before shards spawn", () => {
+        const targetOnlyWaveStats = {
+            telemetry: {
+                shards: { moving: 0, nonMoving: 0 },
+                links: 0,
+                paths: 0,
+                targets: 2
+            }
+        };
+
+        const mockJumpWindowBuilder = {
+            buildWaveJumpWindows: vi.fn().mockReturnValueOnce({ shardJumpWindows: [] })
+        } as unknown as ShardJumpWindowBuilder;
+
+        const mockStatsCalculator = {
+            calculateWaveStatistics: vi.fn().mockReturnValueOnce(targetOnlyWaveStats)
+        } as unknown as StatisticsCalculator;
+
+        const analyser = new WaveAnalyser(mockJumpWindowBuilder, mockStatsCalculator);
+
+        const waveStates = analyser.analyse([wave1]);
+
+        expect(Object.keys(waveStates)).toEqual(["1"]);
+        expect(waveStates[1]).toEqual({
+            points: undefined,
+            shardJumpWindows: [],
+            statistics: targetOnlyWaveStats
         });
     });
 });

@@ -29,7 +29,7 @@ const sampleState: SiteState = {
         waves: {
             1: {
                 points: { total: { RES: 4, ENL: 2 } },
-                shardJumpWindows: [{ jumpNumber: 1, scheduledStart: 100, actualEnd: 110, actionCount: 1 }],
+                shardJumpWindows: [{ windowNumber: 1, scheduledStart: 100, actualEnd: 110, actionCount: 1 }],
             },
         },
     },
@@ -66,6 +66,9 @@ describe("TooltipContext resolvers", () => {
 
         const enlightenedContext = await resolveFactionWaveContext({ dataset: { siteId: "site-1", wave: "1", faction: "ENL" } } as unknown as HTMLElement, mockRegistry, () => sampleState);
         expect(enlightenedContext?.faction).toBe("ENL");
+
+        const machinaContext = await resolveFactionWaveContext({ dataset: { siteId: "site-1", wave: "1", faction: "MAC" } } as unknown as HTMLElement, mockRegistry, () => sampleState);
+        expect(machinaContext?.faction).toBe("MAC");
 
         expect(await resolveFactionWaveContext({ dataset: { siteId: "site-1", wave: "1", faction: "NEU" } } as unknown as HTMLElement, mockRegistry, () => sampleState)).toBeUndefined();
         expect(await resolveFactionWaveContext({ dataset: { siteId: "site-1", wave: "1" } } as unknown as HTMLElement, mockRegistry, () => sampleState)).toBeUndefined();

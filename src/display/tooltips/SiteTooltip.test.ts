@@ -43,7 +43,10 @@ describe("renderSiteTooltip", () => {
         const siteState: SiteState = {
             metadata: { siteId: "site-london", seasonId: "season-1", lastUpdated: 0 },
             telemetry: { portals: { 1: { title: "P1", latE6: 0, lngE6: 0 } } },
-            analysis: { waves: {}, seasonPointsResult: { points: { RES: 12, ENL: 8 } } },
+            analysis: {
+                waves: {},
+                scores: { raw: { RES: 12, ENL: 8 }, season: { RES: 60, ENL: 40 } },
+            },
         };
         const html = renderSiteTooltip({
             siteConfig: createSiteConfig(),
@@ -52,8 +55,31 @@ describe("renderSiteTooltip", () => {
             nowMs: startTimeMs + 60 * 60_000,
         });
         expect(html).toContain("<strong>Site Active</strong> - 2 hours remaining<hr />");
-        expect(html).toContain("RES: 12");
-        expect(html).toContain("ENL: 8");
+        expect(html).toContain("RES: 60");
+        expect(html).toContain("ENL: 40");
+    });
+
+    it("renders explicit Jumps line for unscored sites and suppresses compiling-telemetry grace banner", () => {
+        const unscoredState: SiteState = {
+            metadata: { siteId: "site-london", seasonId: "season-1", lastUpdated: 0 },
+            telemetry: { portals: { 1: { title: "P1", latE6: 0, lngE6: 0 } } },
+            analysis: {
+                waves: {},
+                statistics: {
+                    telemetry: { shards: { moving: 3, nonMoving: 0 }, links: 4, paths: 3, jumps: { RES: 3, ENL: 1 } },
+                },
+            },
+        };
+        const html = renderSiteTooltip({
+            siteConfig: createSiteConfig(60),
+            eventTypeLabel: "Anomaly",
+            siteState: unscoredState,
+            nowMs: startTimeMs + 90 * 60_000,
+        });
+        expect(html).toContain("Jumps: ");
+        expect(html).toContain("RES: 3");
+        expect(html).toContain("ENL: 1");
+        expect(html).not.toContain("compiling XM telemetry");
     });
 
     it("renders no-data notice after event when telemetry is absent", () => {
@@ -71,8 +97,9 @@ describe("renderSiteTooltip", () => {
             telemetry: { portals: { 1: { title: "P1", latE6: 0, lngE6: 0 } } },
             analysis: {
                 waves: {
-                    1: { points: { total: { RES: 10, ENL: 5 } }, shardJumpWindows: [{ jumpNumber: 1, scheduledStart: 1, actualEnd: 2, actionCount: 1 }] },
+                    1: { points: { total: { RES: 10, ENL: 5 } }, shardJumpWindows: [{ windowNumber: 1, scheduledStart: 1, actualEnd: 2, actionCount: 1 }] },
                 },
+                scores: { raw: { RES: 10, ENL: 5 } },
             },
         };
         const html = renderSiteTooltip({
@@ -84,6 +111,44 @@ describe("renderSiteTooltip", () => {
         expect(html).not.toContain("Site Active");
         expect(html).toContain("RES: 10");
         expect(html).toContain("ENL: 5");
+        expect(html).not.toContain("MAC:");
+    });
+
+    it("renders MAC only when positive for both scored and unscored sites", () => {
+        const scoredMacState: SiteState = {
+            metadata: { siteId: "site-london", seasonId: "season-1", lastUpdated: 0 },
+            telemetry: { portals: { 1: { title: "P1", latE6: 0, lngE6: 0 } } },
+            analysis: {
+                waves: {},
+                scores: { raw: { RES: 4, ENL: 2, MAC: 3 } },
+            },
+        };
+        const scoredHtml = renderSiteTooltip({
+            siteConfig: createSiteConfig(60),
+            eventTypeLabel: "Anomaly",
+            siteState: scoredMacState,
+            nowMs: startTimeMs + 90 * 60_000,
+        });
+        expect(scoredHtml).toContain("MAC: 3");
+
+        const unscoredMacState: SiteState = {
+            metadata: { siteId: "site-london", seasonId: "season-1", lastUpdated: 0 },
+            telemetry: { portals: { 1: { title: "P1", latE6: 0, lngE6: 0 } } },
+            analysis: {
+                waves: {},
+                statistics: {
+                    telemetry: { shards: { moving: 2, nonMoving: 0 }, links: 3, paths: 2, jumps: { RES: 1, ENL: 1, MAC: 2 } },
+                },
+            },
+        };
+        const unscoredHtml = renderSiteTooltip({
+            siteConfig: createSiteConfig(60),
+            eventTypeLabel: "Anomaly",
+            siteState: unscoredMacState,
+            nowMs: startTimeMs + 90 * 60_000,
+        });
+        expect(unscoredHtml).toContain("Jumps: ");
+        expect(unscoredHtml).toContain("MAC: 2");
     });
 });
 
@@ -110,7 +175,7 @@ describe("createSiteTooltipResolver", () => {
             telemetry: { portals: { 1: { title: "P1", latE6: 0, lngE6: 0 } } },
             analysis: {
                 waves: {},
-                seasonPointsResult: { points: { RES: 12, ENL: 8 } },
+                scores: { raw: { RES: 12, ENL: 8 } },
             },
         };
         const resolve = createSiteTooltipResolver(mockRegistry, (id) => (id === "site-london" ? siteState : undefined));
@@ -121,28 +186,13 @@ describe("createSiteTooltipResolver", () => {
         expect(html).toContain("ENL: 8");
     });
 
-    it("sums wave scores when seasonPointsResult is absent and counts ornamented portals", async () => {
+    it("counts ornamented portals when scores and jumps are absent", async () => {
         const portalsTelemetry = {
             portals: {
                 1: { title: "P1", latE6: 0, lngE6: 0, history: [{ timestamp: 1, type: "pre-event" as const, ornId: "ap1" }] },
                 2: { title: "P2", latE6: 0, lngE6: 0 },
             },
         };
-        const waveOnlyState: SiteState = {
-            metadata: { siteId: "site-london", seasonId: "season-1", lastUpdated: 0 },
-            telemetry: portalsTelemetry,
-            analysis: {
-                waves: {
-                    1: { points: { total: { RES: 4, ENL: 2 } }, shardJumpWindows: [{ jumpNumber: 1, scheduledStart: 1, actualEnd: 2, actionCount: 1 }] },
-                    2: { points: { total: { RES: 3, ENL: 5 } }, shardJumpWindows: [{ jumpNumber: 1, scheduledStart: 3, actualEnd: 4, actionCount: 1 }] },
-                },
-            },
-        };
-        const resolve = createSiteTooltipResolver(mockRegistry, () => waveOnlyState);
-        const waveHtml = await resolve({ dataset: { siteId: "site-london" } } as unknown as HTMLElement);
-        expect(waveHtml).toContain("RES: 7");
-        expect(waveHtml).toContain("ENL: 7");
-
         const ornamentOnlyState: SiteState = {
             metadata: { siteId: "site-london", seasonId: "season-1", lastUpdated: 0 },
             telemetry: portalsTelemetry,

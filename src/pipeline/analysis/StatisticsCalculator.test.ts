@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { StatisticsCalculator } from "./StatisticsCalculator.js";
 import type { Shard, ShardPath } from "../../sites/Shard.js";
 import type { ObservedPortal } from "../../sites/Portal.js";
-import type { WaveState, ShardJumpWindow } from "../../sites/Site.js";
+import type { WaveState, ShardJumpWindow } from "../../sites/Wave.js";
 
 describe("StatisticsCalculator", () => {
     it("should calculate moving, non-moving, links, paths, and targets for a site", () => {
@@ -52,13 +52,14 @@ describe("StatisticsCalculator", () => {
         };
 
         const calculator = new StatisticsCalculator(shards, portals, paths);
-        const stats = calculator.calculateSiteStatistics();
+        const waveStats = calculator.calculateWaveStatistics({ waveNumber: 1, start: 1000, end: 2000 });
+        const stats = calculator.calculateSiteStatistics([{ shardJumpWindows: [], statistics: waveStats }]);
 
-        expect(stats.shards.moving).toBe(1);
-        expect(stats.shards.nonMoving).toBe(1);
-        expect(stats.links).toBe(1);
-        expect(stats.paths).toBe(1);
-        expect(stats.targets).toBe(1);
+        expect(stats.telemetry.shards.moving).toBe(1);
+        expect(stats.telemetry.shards.nonMoving).toBe(1);
+        expect(stats.telemetry.links).toBe(1);
+        expect(stats.telemetry.paths).toBe(1);
+        expect(stats.telemetry.targets).toBe(1);
     });
 
     it("should count distinct unique links across the site", () => {
@@ -81,16 +82,15 @@ describe("StatisticsCalculator", () => {
         const calculator = new StatisticsCalculator(new Map(), {}, paths);
         const stats = calculator.calculateSiteStatistics();
 
-        expect(stats.links).toBe(1);
-        expect(stats.paths).toBe(1);
+        expect(stats.telemetry.links).toBe(1);
+        expect(stats.telemetry.paths).toBe(1);
     });
 
     it("should return populated statistics for single-wave sites via calculateSiteStatistics", () => {
         const waveStates: WaveState[] = [
             {
-                points: { total: {}, links: {} },
                 shardJumpWindows: [
-                    { scheduledStart: 1000, actualEnd: 1030000, jumpNumber: 1, actionCount: 5 }
+                    { scheduledStart: 1000, actualEnd: 1030000, windowNumber: 1, actionCount: 5 }
                 ]
             }
         ];
@@ -144,12 +144,12 @@ describe("StatisticsCalculator", () => {
 
     it("should calculate site-wide extendedJumpWindows when duration > 1 minute", () => {
         const windows: ShardJumpWindow[] = [
-            { scheduledStart: 1000, actualEnd: 1030000, jumpNumber: 1, actionCount: 5 }, // 1029s > 60s -> extended
-            { scheduledStart: 2000000, actualEnd: 2000030, jumpNumber: 2, actionCount: 2 }, // 30s <= 60s -> not extended
-            { scheduledStart: 3000000, actualEnd: 3060001, jumpNumber: 3, actionCount: 4 }  // 60.001s > 60s -> extended
+            { scheduledStart: 1000, actualEnd: 1030000, windowNumber: 1, actionCount: 5 }, // 1029s > 60s -> extended
+            { scheduledStart: 2000000, actualEnd: 2000030, windowNumber: 2, actionCount: 2 }, // 30s <= 60s -> not extended
+            { scheduledStart: 3000000, actualEnd: 3060001, windowNumber: 3, actionCount: 4 }  // 60.001s > 60s -> extended
         ];
         const waveStates: WaveState[] = [
-            { points: { total: {}, links: {} }, shardJumpWindows: windows }
+            { shardJumpWindows: windows }
         ];
 
         const calculator = new StatisticsCalculator(new Map(), {}, {});
@@ -227,14 +227,120 @@ describe("StatisticsCalculator", () => {
             end: 2000,
         });
 
-        expect(waveStats.shards.moving).toBe(1);
-        expect(waveStats.shards.nonMoving).toBe(1);
-        expect(waveStats.links).toBe(1);
-        expect(waveStats.paths).toBe(1);
-        expect(waveStats.targets).toBe(1);
+        expect(waveStats.telemetry.shards.moving).toBe(1);
+        expect(waveStats.telemetry.shards.nonMoving).toBe(1);
+        expect(waveStats.telemetry.links).toBe(1);
+        expect(waveStats.telemetry.paths).toBe(1);
+        expect(waveStats.telemetry.jumps).toEqual({ RES: 1 });
+        expect(waveStats.telemetry.targets).toBe(1);
         // Verify no diagnostic properties on wave stats
         expect("mismatchedMoves" in waveStats).toBe(false);
         expect("invalidActions" in waveStats).toBe(false);
         expect("extendedJumpWindows" in waveStats).toBe(false);
+    });
+
+    it("populates scoring statistics separately from physical metrics when hasLinkRules is true", () => {
+        const paths: Record<string, ShardPath> = {
+            "1-2": {
+                distance: 100,
+                links: [{
+                    linkTime: 1200,
+                    align: "RES",
+                    moves: [
+                        { origin: 1, dest: 2, moveTime: 1200, shardId: 1, scoredRules: ["rule1", "rule2"], totalPoints: 3 },
+                        { origin: 1, dest: 2, moveTime: 1200, shardId: 2 }
+                    ]
+                }]
+            },
+            "3-4": {
+                distance: 50,
+                links: [{
+                    linkTime: 1200,
+                    align: "ENL",
+                    moves: [{ origin: 3, dest: 4, moveTime: 1200, shardId: 3 }]
+                }]
+            }
+        };
+
+        const calculator = new StatisticsCalculator(new Map(), {}, paths, true);
+        const waveStats = calculator.calculateWaveStatistics({ waveNumber: 1, start: 1000, end: 2000 });
+        expect(waveStats.telemetry.links).toBe(2);
+        expect(waveStats.telemetry.paths).toBe(2);
+        expect(waveStats.telemetry.jumps).toEqual({ RES: 2, ENL: 1 });
+        expect(waveStats.scoring).toEqual({ links: 1, paths: 1, jumps: { RES: 1 } });
+
+        const siteStats = calculator.calculateSiteStatistics();
+        expect(siteStats.telemetry.links).toBe(2);
+        expect(siteStats.telemetry.paths).toBe(2);
+        expect(siteStats.telemetry.jumps).toEqual({ RES: 2, ENL: 1 });
+        expect(siteStats.scoring).toEqual({ links: 1, paths: 1, jumps: { RES: 1 } });
+    });
+
+    it("omits scoring when hasLinkRules is false and emits zeroed scoring counts when no moves score", () => {
+        const paths: Record<string, ShardPath> = {
+            "1-2": {
+                distance: 100,
+                links: [{
+                    linkTime: 1200,
+                    align: "ENL",
+                    moves: [{ origin: 1, dest: 2, moveTime: 1200, shardId: 1 }]
+                }]
+            },
+            "3-4": {
+                distance: 100,
+                links: [{
+                    linkTime: 1200,
+                    align: "NEU",
+                    moves: [{ origin: 3, dest: 4, moveTime: 1200, shardId: 2 }]
+                }]
+            }
+        };
+
+        const unscoredCalculator = new StatisticsCalculator(new Map(), {}, paths, false);
+        const windows: ShardJumpWindow[] = [
+            { scheduledStart: 1200, actualEnd: 1200, windowNumber: 1, actionCount: 2, jumps: { ENL: 1, RES: 2 } },
+            { scheduledStart: 1500, actualEnd: 1500, windowNumber: 2, actionCount: 1, jumps: { ENL: 3, RES: 0 } }
+        ];
+        const waveStats = unscoredCalculator.calculateWaveStatistics({ waveNumber: 1, start: 1000, end: 2000 });
+        expect(waveStats.telemetry.links).toBe(2);
+        expect(waveStats.telemetry.paths).toBe(2);
+        expect(waveStats.telemetry.jumps).toEqual({ ENL: 1 });
+        expect(waveStats.scoring).toBeUndefined();
+
+        const siteStats = unscoredCalculator.calculateSiteStatistics([{
+            shardJumpWindows: windows,
+            statistics: waveStats,
+        }]);
+        expect(siteStats.telemetry.links).toBe(2);
+        expect(siteStats.telemetry.paths).toBe(2);
+        expect(siteStats.telemetry.jumps).toEqual({ ENL: 1 });
+        expect(siteStats.scoring).toBeUndefined();
+
+        const emptyScoredCalculator = new StatisticsCalculator(new Map(), {}, paths, true);
+        expect(emptyScoredCalculator.calculateWaveStatistics({ waveNumber: 1, start: 1000, end: 2000 }).scoring).toEqual({
+            links: 0,
+            paths: 0,
+        });
+    });
+
+    it("includes teleport-only shard paths in wave and site telemetry.paths without counting them as links or scoring paths", () => {
+        const paths: Record<string, ShardPath> = {
+            "1-2": {
+                distance: 100,
+                links: [],
+                teleports: [{ origin: 1, dest: 2, moveTime: 1200, shardId: 1 }],
+            },
+        };
+
+        const calculator = new StatisticsCalculator(new Map(), {}, paths, true);
+        const waveStats = calculator.calculateWaveStatistics({ waveNumber: 1, start: 1000, end: 2000 });
+        expect(waveStats.telemetry.paths).toBe(1);
+        expect(waveStats.telemetry.links).toBe(0);
+        expect(waveStats.scoring).toEqual({ links: 0, paths: 0 });
+
+        const siteStats = calculator.calculateSiteStatistics([{ shardJumpWindows: [], statistics: waveStats }]);
+        expect(siteStats.telemetry.paths).toBe(1);
+        expect(siteStats.telemetry.links).toBe(0);
+        expect(siteStats.scoring).toEqual({ links: 0, paths: 0 });
     });
 });

@@ -50,6 +50,29 @@ describe("renderPathTooltip", () => {
         expect(html).toContain("for 3 points");
     });
 
+    it("omits points suffix on unscored moves and formats singular 1 point correctly", () => {
+        const shardPath: ShardPath = {
+            distance: 600,
+            links: [
+                {
+                    linkTime: 1_780_315_200_000,
+                    align: "RES",
+                    moves: [
+                        { origin: 1, dest: 2, shardId: 5, moveTime: 1_780_315_205_000 },
+                        { origin: 1, dest: 2, shardId: 6, moveTime: 1_780_315_206_000, totalPoints: 1 },
+                    ],
+                },
+            ],
+        };
+
+        const html = renderPathTooltip({ shardPath, portalA, portalB, portalAId: 1, siteConfig });
+        expect(html).toContain("Shard 5</strong> jumped at");
+        expect(html).not.toContain("for 0 points");
+        expect(html).not.toMatch(/Shard 5<\/strong> jumped at [^<]*point/);
+        expect(html).toContain("Shard 6</strong> jumped at");
+        expect(html).toContain("for 1 point<br />");
+    });
+
     it("renders random teleport path tooltip", () => {
         const shardPath: ShardPath = {
             distance: 420,

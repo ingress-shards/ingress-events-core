@@ -85,13 +85,13 @@ describe("SiteStateAnalyser", () => {
                             { action: "spawn", moveTime: 1000, portalId: 1 },
                             { action: "jump", moveTime: 150000, portalId: 1 },
                             { action: "despawn", moveTime: 2000000, portalId: 1 }
-                        ] as any,
+                        ],
                     },
                     102: {
                         history: [
                             { action: "spawn", moveTime: 1000, portalId: 1 },
                             { action: "link", moveTime: 2500000, portalId: 1, dest: 2, align: "ENL" }
-                        ] as any,
+                        ],
                     },
                 },
             },
@@ -143,20 +143,103 @@ describe("SiteStateAnalyser", () => {
         expect(w1.shardJumpWindows.length).toBe(1);
         expect(w1.shardJumpWindows[0]!.scheduledStart).toBe(150000);
         expect(w1.shardJumpWindows[0]!.actualEnd).toBe(150000);
-        expect(w1.shardJumpWindows[0]!.jumpNumber).toBe(1);
+        expect(w1.shardJumpWindows[0]!.windowNumber).toBe(1);
         expect(w1.shardJumpWindows[0]!.actionCount).toBe(1);
         expect(w1.statistics).toBeDefined();
-        expect(w1.statistics!.shards.moving).toBe(1);
+        expect(w1.statistics!.telemetry.shards.moving).toBe(1);
 
         // Wave 2 checks:
         const w2 = analysis.waves[2]!;
         expect(w2).toBeDefined();
         expect(w2.shardJumpWindows.length).toBe(1); // despawn removed, only link at 2500000 remains
+        expect(w2.statistics!.telemetry.jumps).toEqual({ ENL: 1 });
+        expect(w2.statistics!.scoring).toBeUndefined();
+        expect(w2.shardJumpWindows[0]!.scoring).toBeUndefined();
 
         // Site-wide statistics checks:
         expect(analysis.statistics).toBeDefined();
-        expect(analysis.statistics!.shards.moving).toBe(2);
-        expect(analysis.statistics!.links).toBe(1);
-        expect(analysis.statistics!.paths).toBe(1);
+        expect(analysis.statistics!.telemetry.shards.moving).toBe(2);
+        expect(analysis.statistics!.telemetry.links).toBe(1);
+        expect(analysis.statistics!.telemetry.paths).toBe(1);
+        expect(analysis.statistics!.telemetry.jumps).toEqual({ ENL: 1 });
+        expect(analysis.statistics!.scoring).toBeUndefined();
+        expect(analysis.scores).toBeUndefined();
+    });
+
+    it("populates analysis.scores when scoring rules apply and omits it when 0 jump windows are observed", () => {
+        const scoredConfig = {
+            blueprints: {
+                linkScoringRules: { jump_any_1p: { label: "Jump", points: 1 } },
+                goalScoringRules: {},
+            },
+            getSiteConfig: () => ({
+                seasonId: "test-season",
+                geocode: { id: "test-site" },
+                timeline: {
+                    start: 1000,
+                    preEventCutoff: 0,
+                    end: 300000,
+                    activeDurationMinutes: 5,
+                    shards: [
+                        {
+                            waveNumber: 1,
+                            start: 1000,
+                            end: 300000,
+                            shardsActions: [
+                                { action: "spawn", time: 1000 },
+                                { action: "jump", time: 150000 },
+                            ],
+                        },
+                    ],
+                },
+            }),
+            getSeasonEvent: () => ({
+                mechanics: {
+                    shards: {
+                        scoring: {
+                            linkRules: ["jump_any_1p"],
+                            seasonPointsPool: 100,
+                            wavePointAggregation: [[1]],
+                        },
+                    },
+                },
+            }),
+        };
+
+        const preJumpState: SiteState = {
+            metadata: { siteId: "test-site", seasonId: "test-season", lastUpdated: 1000 },
+            telemetry: {
+                portals: { 1: { title: "P1", latE6: 10000000, lngE6: 20000000 } },
+                shards: { 101: { history: [{ action: "spawn", moveTime: 1000, portalId: 1 }] } },
+            },
+        };
+        const analyser = new SiteStateAnalyser(scoredConfig as unknown as ConfigRegistry);
+        const preJumpAnalysis = analyser.analyse(preJumpState);
+        expect(preJumpAnalysis.waves[1]).toBeDefined();
+        expect(preJumpAnalysis.scores).toBeUndefined();
+
+        const scoredState: SiteState = {
+            metadata: { siteId: "test-site", seasonId: "test-season", lastUpdated: 200000 },
+            telemetry: {
+                portals: {
+                    1: { title: "P1", latE6: 10000000, lngE6: 20000000 },
+                    2: { title: "P2", latE6: 10010000, lngE6: 20010000 },
+                },
+                shards: {
+                    101: {
+                        history: [
+                            { action: "spawn", moveTime: 1000, portalId: 1 },
+                            { action: "link", moveTime: 150000, portalId: 1, dest: 2, align: "RES" },
+                        ],
+                    },
+                },
+            },
+        };
+        const scoredAnalysis = analyser.analyse(scoredState);
+        expect(scoredAnalysis.scores).toEqual({
+            raw: { RES: 1, ENL: 0 },
+            season: { RES: 100, ENL: 0 },
+            contributingWaves: { RES: [1] },
+        });
     });
 });

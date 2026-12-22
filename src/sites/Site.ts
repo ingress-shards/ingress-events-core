@@ -1,12 +1,12 @@
 import { instant as nowInstant } from "temporal-polyfill/fns/Now";
 import { MS_PER_DAY, MS_PER_MINUTE } from "../common/Date.js";
-import type { FactionId } from "../common/Alignment.js";
 import type { Shard, ShardPath } from "./Shard.js";
 import type { PortalId, ShardId, SiteId, SeasonId } from "../common/Identifiers.js";
 import type { ObservedPortal } from "./Portal.js";
 import type { Coordinates } from "../common/Geo.js";
-import type { PointsSummary, SeasonPointsResult, TargetGoalDetail } from "./Scoring.js";
-import type { SiteStatistics, WaveStatistics } from "./Statistics.js";
+import type { SiteScores } from "./Scoring.js";
+import type { SiteStatistics } from "./Statistics.js";
+import type { WaveState } from "./Wave.js";
 
 /**
  * Represents the current lifecycle phase of an Ingress site.
@@ -97,50 +97,13 @@ export interface SiteTelemetry {
 export interface SiteAnalysis {
     /** Geographic center point of all portals */
     centroid?: Coordinates;
-    /** Official site result/points contributing to season standings and their contributing waves */
-    seasonPointsResult?: SeasonPointsResult;
+    /** Canonical site-level scores (raw, optional ratio-scaled season points, and contributing waves); omitted when unscored or 0 jump windows */
+    scores?: SiteScores;
     /** Periodic snapshots of shard movements (Waves), keyed by wave number */
     waves: Record<number, WaveState>;
     /** Root-level storage of paths to avoid duplication */
     shardPaths?: Record<string, ShardPath>;
-    /** Site-wide aggregated statistics across all waves (undefined for single-wave events) */
+    /** Site-wide aggregated operational telemetry and diagnostic statistics */
     statistics?: SiteStatistics;
-}
-
-export interface WaveState {
-    points: PointsSummary;
-    shardJumpWindows: ShardJumpWindow[];
-    /** Operational telemetry metrics for this wave (optional) */
-    statistics?: WaveStatistics;
-}
-
-export interface ShardJumpWindow {
-
-    /** Epoch time of scheduled jump window start (ms) */
-    scheduledStart: number;
-    /** Epoch time of the latest shard movement observed in this window (ms) */
-    actualEnd: number;
-    /** Sequential jump number within the wave (1, 2, 3...) */
-    jumpNumber: number;
-    /** Total number of shard movements or actions observed in this window */
-    actionCount: number;
-    /** Points scored in this jump window (total, links, goals by faction) */
-    points?: PointsSummary;
-    /** Link rule occurrence counts keyed by faction (e.g. { RES: { jump_rule: 2 } }) */
-    linksBreakdown?: Partial<Record<FactionId, Record<string, number>>>;
-    /** Target portal scoring details keyed by faction */
-    goalsBreakdown?: Partial<Record<FactionId, TargetGoalDetail[]>>;
-    /** Faction-attributed count of scored shard jumps that experienced portal alignment mismatches */
-    mismatchedScoringJumps?: Partial<Record<FactionId, number>>;
-}
-
-/**
- * A logical collection of discrete ShardJumpWindows for presentation grouping.
- * All metrics (timestamps, points, desyncs) are derived from the constituent windows.
- */
-export interface ShardJumpGroup {
-    groupIndex: number;
-    label: string;
-    windows: ShardJumpWindow[];
 }
 

@@ -54,8 +54,10 @@ export const renderPathTooltip = ({
             for (const move of link.moves) {
                 const moveTime = formatTime(move.moveTime, timeZone, true);
                 const direction = isBidirectional ? (move.origin === portalAId ? "(A -> B) " : "(B -> A) ") : "";
-                const points = move.totalPoints ?? 0;
-                html += `<strong>Shard ${move.shardId}</strong> jumped ${direction}at ${moveTime} for ${points} point${points === 1 ? "" : "s"}<br />`;
+                const pointsSuffix = move.totalPoints === undefined
+                    ? ""
+                    : ` for ${move.totalPoints} point${move.totalPoints === 1 ? "" : "s"}`;
+                html += `<strong>Shard ${move.shardId}</strong> jumped ${direction}at ${moveTime}${pointsSuffix}<br />`;
             }
 
             if (index < sortedLinks.length - 1) {

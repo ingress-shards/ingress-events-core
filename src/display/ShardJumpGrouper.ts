@@ -1,5 +1,5 @@
 import { fromEpochMilliseconds, toZonedDateTimeISO } from "temporal-polyfill/fns/Instant";
-import type { ShardJumpWindow, ShardJumpGroup } from "../sites/Site.js";
+import type { ShardJumpWindow, ShardJumpGroup } from "../sites/Wave.js";
 
 /**
  * Groups consecutive shard jump windows into batches of `jumpGroupSize` (default: 1).
@@ -17,9 +17,9 @@ export const getShardJumpGroups = (
     for (let i = 0; i < windows.length; i += size) {
         const chunk = windows.slice(i, i + size);
         const groupIndex = Math.floor(i / size) + 1;
-        const jumpNumbers = chunk.map((w) => w.jumpNumber);
-        const min = Math.min(...jumpNumbers);
-        const max = Math.max(...jumpNumbers);
+        const windowNumbers = chunk.map((w) => w.windowNumber);
+        const min = Math.min(...windowNumbers);
+        const max = Math.max(...windowNumbers);
         const label = min === max ? `J${min}` : `J${min}-${max}`;
 
         groups.push({

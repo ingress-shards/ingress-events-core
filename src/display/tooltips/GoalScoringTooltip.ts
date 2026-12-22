@@ -3,7 +3,7 @@ import type { PortalId } from "../../common/Identifiers.js";
 import type { ConfigRegistry } from "../../config/ConfigRegistry.js";
 import type { SiteConfig } from "../../config/SiteConfig.js";
 import type { ObservedPortal } from "../../sites/Portal.js";
-import type { WaveState } from "../../sites/Site.js";
+import type { WaveState } from "../../sites/Wave.js";
 import type { ShardGoalScoringRule } from "../../types/config/EventBlueprints.js";
 import { formatJumpGroupTime, getShardJumpGroups } from "../ShardJumpGrouper.js";
 import { escapeHtml } from "../Html.js";
@@ -36,7 +36,7 @@ export const renderGoalScoringTooltip = ({
 
     const scoredPortalsSet = new Set<number>();
     for (const win of waveState.shardJumpWindows) {
-        const goals = win.goalsBreakdown?.[faction] ?? [];
+        const goals = win.scoring?.goalsBreakdown?.[faction] ?? [];
         for (const goal of goals) {
             scoredPortalsSet.add(goal.portalId);
         }
@@ -52,7 +52,7 @@ export const renderGoalScoringTooltip = ({
         const portalName = escapeHtml(portals?.[portalId]?.title ?? `Portal ${portalId}`);
         const cells = groups.map((group) => {
             const groupGoals = group.windows
-                .flatMap((w) => w.goalsBreakdown?.[faction] ?? [])
+                .flatMap((w) => w.scoring?.goalsBreakdown?.[faction] ?? [])
                 .filter((g) => g.portalId === portalId);
             const scoredValue = groupGoals.reduce((sum, g) => sum + (g.scoredCount ?? 0), 0);
             const unscoredValue = groupGoals.reduce((sum, g) => sum + (g.unscoredCount ?? 0), 0);

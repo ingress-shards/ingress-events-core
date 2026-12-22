@@ -1,7 +1,7 @@
 import { formatDuration, formatTime, STANDARD_JUMP_WINDOW_DURATION_MS } from "../../common/Date.js";
 import type { ConfigRegistry } from "../../config/ConfigRegistry.js";
 import type { SiteConfig } from "../../config/SiteConfig.js";
-import type { WaveState } from "../../sites/Site.js";
+import type { WaveState } from "../../sites/Wave.js";
 import { formatJumpGroupTime, getShardJumpGroups } from "../ShardJumpGrouper.js";
 import { resolveWaveContext } from "./TooltipContext.js";
 import type { SiteStateLookup, TooltipContentResolver } from "./TooltipHost.js";
@@ -26,11 +26,11 @@ export const renderWaveTooltip = ({
     const waveTimeline = siteConfig.timeline.shards.find((shardWave) => shardWave.waveNumber === waveNum);
     const hasTargets = (siteConfig.timeline.targets?.length ?? 0) > 0;
 
-    const shards = (waveState.statistics?.shards?.moving ?? 0) + (waveState.statistics?.shards?.nonMoving ?? 0);
-    const targets = waveState.statistics?.targets ?? 0;
+    const shards = (waveState.statistics?.telemetry.shards.moving ?? 0) + (waveState.statistics?.telemetry.shards.nonMoving ?? 0);
+    const targets = waveState.statistics?.telemetry.targets ?? 0;
 
     const groups = getShardJumpGroups(waveState.shardJumpWindows, jumpGroupSize);
-    const hasDuration = groups.some((g) => g.windows.length === 1 && (g.windows[0]?.actionCount ?? 0) > 3);
+    const hasDuration = groups.some((g) => g.windows.length === 1 && (g.windows[0]?.actionCount ?? 0) > 0);
 
     const tableRows = groups.map((group) => {
         const timeStr = formatJumpGroupTime(group, timeZone);
@@ -40,10 +40,10 @@ export const renderWaveTooltip = ({
         if (hasDuration) {
             let durationStr = "-";
             let isWarning = false;
-            const singleWin = group.windows.length === 1 ? group.windows[0] : undefined;
-            if (singleWin && singleWin.actionCount > 3) {
-                const diffMs = Math.max(0, singleWin.actualEnd - singleWin.scheduledStart);
-                durationStr = formatDuration(singleWin.scheduledStart, singleWin.actualEnd, "narrow", "seconds");
+            const singleWindow = group.windows.length === 1 ? group.windows[0] : undefined;
+            if (singleWindow && singleWindow.actionCount > 0) {
+                const diffMs = Math.max(0, singleWindow.actualEnd - singleWindow.scheduledStart);
+                durationStr = formatDuration(singleWindow.scheduledStart, singleWindow.actualEnd, "narrow", "seconds");
                 isWarning = diffMs > STANDARD_JUMP_WINDOW_DURATION_MS;
             }
             durationCell = `<td${isWarning ? ' class="tooltip-mismatch"' : ""}>${durationStr}</td>`;

@@ -35,7 +35,9 @@ const getValidationContext = () => {
         validEventTypes: new Set(Object.keys(blueprints.events)),
         validShardMechanics: new Set(Object.keys(blueprints.shardMechanics)),
         validTargetMechanics: new Set(Object.keys(blueprints.targetMechanics)),
-        validOrnaments: new Set(Object.keys(blueprints.ornaments))
+        validOrnaments: new Set(Object.keys(blueprints.ornaments)),
+        validLinkRules: new Set(Object.keys(blueprints.linkScoringRules ?? {})),
+        validGoalRules: new Set(Object.keys(blueprints.goalScoringRules ?? {})),
     };
 }
 
@@ -165,6 +167,33 @@ describe("Strict Configuration Validation", () => {
                 if (ornaments) {
                     for (const ornament of ornaments) {
                         expect(context.validOrnaments, `Blueprint goal scoring rule "${ruleId}" referenced ornament "${ornament}"`).toContain(ornament);
+                    }
+                }
+            }
+        }
+    });
+
+    test("all scoring rules referenced in manifest exist in blueprints", () => {
+        const context = getValidationContext();
+
+        for (const season of context.manifest.seasons) {
+            for (const event of season.events) {
+                const scoring = event.mechanics.shards?.scoring;
+                if (scoring) {
+                    const linkRules = scoring.linkRules ?? [];
+                    for (const ruleId of linkRules) {
+                        expect(
+                            context.validLinkRules,
+                            `Season "${season.id}" event "${event.eventType}" linkRule "${ruleId}"`,
+                        ).toContain(ruleId);
+                    }
+
+                    const goalRules = scoring.goalRules ?? [];
+                    for (const ruleId of goalRules) {
+                        expect(
+                            context.validGoalRules,
+                            `Season "${season.id}" event "${event.eventType}" goalRule "${ruleId}"`,
+                        ).toContain(ruleId);
                     }
                 }
             }

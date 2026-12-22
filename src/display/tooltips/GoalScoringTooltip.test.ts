@@ -2,7 +2,8 @@ import { describe, it, expect } from "vitest";
 import { renderGoalScoringTooltip, createGoalScoringTooltipResolver } from "./GoalScoringTooltip.js";
 import type { ConfigRegistry } from "../../config/ConfigRegistry.js";
 import type { SiteConfig } from "../../config/SiteConfig.js";
-import type { SiteState, WaveState } from "../../sites/Site.js";
+import type { SiteState } from "../../sites/Site.js";
+import type { WaveState } from "../../sites/Wave.js";
 
 const siteConfig: SiteConfig = {
     seasonId: "season-1",
@@ -28,14 +29,15 @@ const siteConfig: SiteConfig = {
 describe("renderGoalScoringTooltip", () => {
     it("renders scored and unscored target portal counts", () => {
         const waveState: WaveState = {
-            points: {},
             shardJumpWindows: [
                 {
-                    jumpNumber: 1,
+                    windowNumber: 1,
                     scheduledStart: 1_780_315_200_000,
                     actualEnd: 1_780_315_200_000,
                     actionCount: 2,
-                    goalsBreakdown: { ENL: [{ portalId: 101, scoredCount: 2, unscoredCount: 1 }] },
+                    scoring: {
+                        goalsBreakdown: { ENL: [{ portalId: 101, scoredCount: 2, unscoredCount: 1 }] },
+                    },
                 },
             ],
         };
@@ -54,14 +56,15 @@ describe("renderGoalScoringTooltip", () => {
 
     it("escapes quotes, ampersands, and angle brackets in portal names", () => {
         const waveState: WaveState = {
-            points: {},
             shardJumpWindows: [
                 {
-                    jumpNumber: 1,
+                    windowNumber: 1,
                     scheduledStart: 1_780_315_200_000,
                     actualEnd: 1_780_315_200_000,
                     actionCount: 1,
-                    goalsBreakdown: { ENL: [{ portalId: 102, scoredCount: 1 }] },
+                    scoring: {
+                        goalsBreakdown: { ENL: [{ portalId: 102, scoredCount: 1 }] },
+                    },
                 },
             ],
         };
@@ -94,21 +97,24 @@ describe("createGoalScoringTooltipResolver", () => {
         analysis: {
             waves: {
                 1: {
-                    points: {},
                     shardJumpWindows: [
                         {
-                            jumpNumber: 1,
+                            windowNumber: 1,
                             scheduledStart: 1_780_315_200_000,
                             actualEnd: 1_780_315_200_000,
                             actionCount: 2,
-                            goalsBreakdown: { ENL: [{ portalId: 101, scoredCount: 2, unscoredCount: 1 }] },
+                            scoring: {
+                                goalsBreakdown: { ENL: [{ portalId: 101, scoredCount: 2, unscoredCount: 1 }] },
+                            },
                         },
                         {
-                            jumpNumber: 2,
+                            windowNumber: 2,
                             scheduledStart: 1_780_315_500_000,
                             actualEnd: 1_780_315_500_000,
                             actionCount: 1,
-                            goalsBreakdown: { ENL: [] },
+                            scoring: {
+                                goalsBreakdown: { ENL: [] },
+                            },
                         },
                     ],
                 },

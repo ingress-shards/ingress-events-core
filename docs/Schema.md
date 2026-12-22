@@ -84,7 +84,7 @@ The analysis layer enriches the stored telemetry data to produce rule-based stan
 
 - **WaveState**: A snapshot of the site's competitive state at a specific wave.
 - **Points**: Raw accounting totals and scoring rules breakdown.
-- **Scores**: The final verdict or rule-based point allocation (`seasonPointsResult`).
+- **Scores**: The final verdict or rule-based point allocation (`scores` / `SiteScores`).
 
 ---
 

@@ -9,7 +9,7 @@
         {
           "eventType": "ANOMALY",
           "startTime": "14:00",
-          "mechanics": { "shards": { "shardMechanics": "6w_30m_3j", "scoring": { "linkRules": ["default_jump"] } } }
+          "mechanics": { "shards": { "shardMechanics": "6w_30m_3j" } }
         },
         {
           "eventType": "SKIRMISH",
@@ -29,7 +29,7 @@
         {
           "eventType": "ANOMALY",
           "startTime": "14:00",
-          "mechanics": { "shards": { "shardMechanics": "6w_30m_3j", "scoring": { "linkRules": ["default_jump"] } } }
+          "mechanics": { "shards": { "shardMechanics": "6w_30m_3j" } }
         },
         {
           "eventType": "SKIRMISH",
@@ -49,7 +49,7 @@
         {
           "eventType": "ANOMALY",
           "startTime": "14:00",
-          "mechanics": { "shards": { "shardMechanics": "6w_30m_3j", "scoring": { "linkRules": ["default_jump"] } } }
+          "mechanics": { "shards": { "shardMechanics": "6w_30m_3j" } }
         },
         {
           "eventType": "SKIRMISH",
@@ -69,7 +69,7 @@
         {
           "eventType": "ANOMALY",
           "startTime": "14:00",
-          "mechanics": { "shards": { "shardMechanics": "6w_30m_3j", "scoring": { "linkRules": ["default_jump"] } } }
+          "mechanics": { "shards": { "shardMechanics": "6w_30m_3j" } }
         },
         {
           "eventType": "SKIRMISH",
@@ -164,7 +164,7 @@
         {
           "eventType": "ANOMALY",
           "startTime": "14:00",
-          "mechanics": { "shards": { "shardMechanics": "6w_30m_3j", "scoring": { "linkRules": ["default_jump"] } } }
+          "mechanics": { "shards": { "shardMechanics": "6w_30m_3j" } }
         }
       ]
     },
@@ -177,7 +177,7 @@
         {
           "eventType": "ANOMALY",
           "startTime": "14:00",
-          "mechanics": { "shards": { "shardMechanics": "6w_30m_3j", "scoring": { "linkRules": ["default_jump"] } } }
+          "mechanics": { "shards": { "shardMechanics": "6w_30m_3j" } }
         },
         {
           "eventType": "STORM",
@@ -290,8 +290,8 @@
               "shardMechanics": "6w_30m_3j",
               "scoring": {
                 "wavePointAggregation": [[1, 2, 3, 4, 5, 6]],
-                "seasonPoints": 100,
-                "linkRules": ["default_jump", "anomaly_zone_arrival_499.5"],
+                "seasonPointsPool": 100,
+                "linkRules": ["jump_any_1p", "anomaly_zone_arrival_499.5"],
                 "goalRules": ["secured_target_6-4"]
               },
               "targetMechanics": "6w_30m_4t"
@@ -392,8 +392,8 @@
                   [3, 4],
                   [5, 6]
                 ],
-                "seasonPoints": 100,
-                "linkRules": ["default_jump", "anomaly_zone_arrival_499.5"],
+                "seasonPointsPool": 100,
+                "linkRules": ["jump_any_1p", "anomaly_zone_arrival_499.5"],
                 "goalRules": ["secured_target_5-4"]
               },
               "targetMechanics": "6w_30m_6t"
@@ -414,13 +414,13 @@
           "mechanics": {
             "shards": {
               "scoring": {
-                "seasonPoints": 100,
+                "seasonPointsPool": 100,
                 "wavePointAggregation": [
                   [1, 2],
                   [3, 4],
                   [5, 6]
                 ],
-                "linkRules": ["default_jump", "anomaly_zone_arrival_499.5"],
+                "linkRules": ["jump_any_1p", "anomaly_zone_arrival_499.5"],
                 "goalRules": ["secured_target_5-4"]
               },
               "shardMechanics": "6w_30m_4j",

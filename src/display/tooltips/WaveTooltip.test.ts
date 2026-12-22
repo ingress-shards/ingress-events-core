@@ -2,7 +2,8 @@ import { describe, it, expect } from "vitest";
 import { renderWaveTooltip, createWaveTooltipResolver } from "./WaveTooltip.js";
 import type { ConfigRegistry } from "../../config/ConfigRegistry.js";
 import type { SiteConfig } from "../../config/SiteConfig.js";
-import type { SiteState, WaveState } from "../../sites/Site.js";
+import type { SiteState } from "../../sites/Site.js";
+import type { WaveState } from "../../sites/Wave.js";
 
 const createSiteConfig = (waveCount = 2): SiteConfig => ({
     seasonId: "season-1",
@@ -37,13 +38,12 @@ const createSiteConfig = (waveCount = 2): SiteConfig => ({
 describe("renderWaveTooltip", () => {
     it("renders wave summary, jump counts, and extended duration warning for multi-wave sites", () => {
         const waveState: WaveState = {
-            points: {},
             shardJumpWindows: [
-                { jumpNumber: 1, scheduledStart: 1_780_315_200_000, actualEnd: 1_780_315_275_000, actionCount: 6 },
-                { jumpNumber: 2, scheduledStart: 1_780_315_500_000, actualEnd: 1_780_315_525_000, actionCount: 4 },
-                { jumpNumber: 3, scheduledStart: 1_780_315_800_000, actualEnd: 1_780_315_800_000, actionCount: 2 },
+                { windowNumber: 1, scheduledStart: 1_780_315_200_000, actualEnd: 1_780_315_275_000, actionCount: 6 },
+                { windowNumber: 2, scheduledStart: 1_780_315_500_000, actualEnd: 1_780_315_525_000, actionCount: 3 },
+                { windowNumber: 3, scheduledStart: 1_780_315_800_000, actualEnd: 1_780_315_800_000, actionCount: 0 },
             ],
-            statistics: { shards: { moving: 5, nonMoving: 0 }, links: 4, paths: 2, targets: 0 },
+            statistics: { telemetry: { shards: { moving: 5, nonMoving: 0 }, links: 4, paths: 2, targets: 0 } },
         };
 
         const html = renderWaveTooltip({ siteConfig: createSiteConfig(), waveNum: 1, waveState });
@@ -57,26 +57,26 @@ describe("renderWaveTooltip", () => {
 
     it("renders Jump Summary heading for single-wave sites", () => {
         const waveState: WaveState = {
-            points: {},
             shardJumpWindows: [
-                { jumpNumber: 1, scheduledStart: 1_780_315_200_000, actualEnd: 1_780_315_210_000, actionCount: 3 },
+                { windowNumber: 1, scheduledStart: 1_780_315_200_000, actualEnd: 1_780_315_210_000, actionCount: 3 },
             ],
-            statistics: { shards: { moving: 3, nonMoving: 0 }, links: 2, paths: 1, targets: 0 },
+            statistics: { telemetry: { shards: { moving: 3, nonMoving: 0 }, links: 2, paths: 1, targets: 0 } },
         };
 
         const html = renderWaveTooltip({ siteConfig: createSiteConfig(1), waveNum: 1, waveState });
         expect(html).toContain("<strong>Jump Summary</strong>");
         expect(html).not.toContain("Wave 1 Summary");
+        expect(html).toContain("<th>Duration</th>");
+        expect(html).toContain("<td>10s</td>");
     });
 
     it("omits Duration column when grouped by jumpGroupSize", () => {
         const waveState: WaveState = {
-            points: {},
             shardJumpWindows: [
-                { jumpNumber: 1, scheduledStart: 1_780_315_200_000, actualEnd: 1_780_315_275_000, actionCount: 6 },
-                { jumpNumber: 2, scheduledStart: 1_780_315_500_000, actualEnd: 1_780_315_525_000, actionCount: 4 },
+                { windowNumber: 1, scheduledStart: 1_780_315_200_000, actualEnd: 1_780_315_275_000, actionCount: 6 },
+                { windowNumber: 2, scheduledStart: 1_780_315_500_000, actualEnd: 1_780_315_525_000, actionCount: 4 },
             ],
-            statistics: { shards: { moving: 4, nonMoving: 0 }, links: 4, paths: 2, targets: 0 },
+            statistics: { telemetry: { shards: { moving: 4, nonMoving: 0 }, links: 4, paths: 2, targets: 0 } },
         };
 
         const html = renderWaveTooltip({ siteConfig: createSiteConfig(), waveNum: 1, waveState, jumpGroupSize: 2 });
@@ -100,12 +100,11 @@ describe("createWaveTooltipResolver", () => {
         analysis: {
             waves: {
                 1: {
-                    points: {},
                     shardJumpWindows: [
-                        { jumpNumber: 1, scheduledStart: 1_780_315_200_000, actualEnd: 1_780_315_210_000, actionCount: 2 },
-                        { jumpNumber: 2, scheduledStart: 1_780_315_500_000, actualEnd: 1_780_315_510_000, actionCount: 3 },
+                        { windowNumber: 1, scheduledStart: 1_780_315_200_000, actualEnd: 1_780_315_210_000, actionCount: 2 },
+                        { windowNumber: 2, scheduledStart: 1_780_315_500_000, actualEnd: 1_780_315_510_000, actionCount: 3 },
                     ],
-                    statistics: { shards: { moving: 3, nonMoving: 0 }, links: 1, paths: 1, targets: 0 },
+                    statistics: { telemetry: { shards: { moving: 3, nonMoving: 0 }, links: 1, paths: 1, targets: 0 } },
                 },
             },
         },

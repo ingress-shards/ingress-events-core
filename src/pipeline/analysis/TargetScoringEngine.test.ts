@@ -68,18 +68,18 @@ describe("TargetScoringEngine", () => {
             }]
         ]);
 
-        const engine = new TargetScoringEngine(rules, timeline, shards, portals);
-        const result = engine.scoreJumpWindow({ windowStart: 1500, waveStart: 1000, waveEnd: 2000 });
+        const engine = new TargetScoringEngine(rules, timeline, portals, shards);
+        const result = engine.scoreJumpWindow(1500, 2000);
 
         // Max limit is 1, so only 1 shard scores 5 points for RES
-        expect(result.jumpWindowPoints.RES).toBe(5);
-        expect(result.jumpWindowPoints.ENL).toBe(0);
-        expect(result.goalsBreakdown.RES).toEqual([
+        expect(result?.jumpWindowPoints?.RES).toBe(5);
+        expect(result?.jumpWindowPoints?.ENL).toBe(0);
+        expect(result?.goalsBreakdown?.RES).toEqual([
             { portalId: 2, scoredCount: 1, unscoredCount: 1 }
         ]);
     });
 
-    it("should score a single jump window using JumpWindowBounds", () => {
+    it("should score a single jump window by time range", () => {
         const shards = new Map<number, Shard>([
             [1, {
                 history: [
@@ -88,13 +88,11 @@ describe("TargetScoringEngine", () => {
             }]
         ]);
 
-        const engine = new TargetScoringEngine(rules, timeline, shards, portals);
-        const result = engine.scoreJumpWindow(
-            { windowStart: 1500, waveStart: 1000, waveEnd: 2000 }
-        );
+        const engine = new TargetScoringEngine(rules, timeline, portals, shards);
+        const result = engine.scoreJumpWindow(1500, 2000);
 
-        expect(result.jumpWindowPoints.RES).toBe(5);
-        expect(result.goalsBreakdown.RES).toEqual([
+        expect(result?.jumpWindowPoints?.RES).toBe(5);
+        expect(result?.goalsBreakdown?.RES).toEqual([
             { portalId: 2, scoredCount: 1 }
         ]);
     });
@@ -113,21 +111,45 @@ describe("TargetScoringEngine", () => {
             }]
         ]);
 
-        const engine = new TargetScoringEngine(rules, timeline, shards, portals);
+        const engine = new TargetScoringEngine(rules, timeline, portals, shards);
 
         // Window 1 (1500): Shard 1 lands on Portal 2 and reaches maxScoringShardsPerPortal = 1
-        const w1 = engine.scoreJumpWindow({ windowStart: 1500, nextWindowStart: 1800, waveStart: 1000, waveEnd: 2000 });
-        expect(w1.jumpWindowPoints.RES).toBe(5);
-        expect(w1.goalsBreakdown.RES).toEqual([
+        const w1 = engine.scoreJumpWindow(1500, 1799);
+        expect(w1?.jumpWindowPoints?.RES).toBe(5);
+        expect(w1?.goalsBreakdown?.RES).toEqual([
             { portalId: 2, scoredCount: 1 }
         ]);
 
-        // Window 2 (1800): Shard 2 lands on Portal 2, which is already capped -> scoredCount is 0 (omitted), unscoredCount is 1
-        const w2 = engine.scoreJumpWindow({ windowStart: 1800, waveStart: 1000, waveEnd: 2000 });
-        expect(w2.jumpWindowPoints.RES).toBe(0);
-        expect(w2.goalsBreakdown.RES).toEqual([
+        // Window 2 (1800): Shard 2 lands on Portal 2, which is already capped -> jumpWindowPoints is undefined, unscoredCount is 1
+        const w2 = engine.scoreJumpWindow(1800, 2000);
+        expect(w2?.jumpWindowPoints).toBeUndefined();
+        expect(w2?.goalsBreakdown?.RES).toEqual([
             { portalId: 2, unscoredCount: 1 }
         ]);
-        expect("scoredCount" in w2.goalsBreakdown.RES![0]!).toBe(false);
+        expect("scoredCount" in w2!.goalsBreakdown!.RES![0]!).toBe(false);
+    });
+
+    it("orders goalsBreakdown portals chronologically by shard arrival moveTime rather than shardId", () => {
+        const multiTargetPortals: Record<number, ObservedPortal> = {
+            ...portals,
+            3: {
+                title: "Target RES Earlier",
+                latE6: 0,
+                lngE6: 0,
+                history: [{ type: "target", timestamp: 1200, ornId: "targetres" }]
+            }
+        };
+        const shards = new Map<number, Shard>([
+            [1, { history: [{ action: "jump", moveTime: 1600, portalId: 1, dest: 2 }] }],
+            [2, { history: [{ action: "jump", moveTime: 1500, portalId: 1, dest: 3 }] }]
+        ]);
+
+        const engine = new TargetScoringEngine(rules, timeline, multiTargetPortals, shards);
+        const result = engine.scoreJumpWindow(1500, 1700);
+
+        expect(result?.goalsBreakdown?.RES).toEqual([
+            { portalId: 3, scoredCount: 1 },
+            { portalId: 2, scoredCount: 1 }
+        ]);
     });
 });

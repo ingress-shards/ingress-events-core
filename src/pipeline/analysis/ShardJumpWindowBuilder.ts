@@ -1,208 +1,165 @@
 import { isMoveMismatched, type Link, type Shard, type ShardTelemetryEntry, type ShardPath } from "../../sites/Shard.js";
-import type { ShardJumpWindow } from "../../sites/Site.js";
-import type { FactionPoints, PointsSummary } from "../../sites/Scoring.js";
+import type { ShardJumpWindow, ShardJumpWindowScoring } from "../../sites/Wave.js";
+import { createFactionPoints, sumFactionTotals, type FactionCounts, type FactionPoints, type PointsSummary } from "../../sites/Scoring.js";
 import type { FactionId } from "../../common/Alignment.js";
 import type { ShardWaveTimeline } from "../../config/SiteConfig.js";
-import { roundToDecimalPlaces } from "../../common/Math.js";
 import { TargetScoringEngine } from "./TargetScoringEngine.js";
-import { isMovementInWindow, type JumpWindowBounds } from "./JumpWindowUtilities.js";
+import { roundToDecimalPlaces } from "../../common/Math.js";
 
-interface ScoredLinkAggregation {
-    linkPoints: Record<FactionId, number>;
-    linksBreakdown: Partial<Record<FactionId, Record<string, number>>>;
-    mismatchedScoringJumps: Partial<Record<FactionId, number>>;
+export interface WaveJumpWindowsResult {
+    shardJumpWindows: ShardJumpWindow[];
+    wavePoints?: PointsSummary;
 }
 
-export interface WaveWindowsResult {
-    shardJumpWindows: ShardJumpWindow[];
-    points: PointsSummary;
+interface WindowScoringResult {
+    scoring: ShardJumpWindowScoring;
+    windowPoints: PointsSummary
 }
 
 export class ShardJumpWindowBuilder {
+    private allShardMoveTelemetry;
+    private scoredLinks;
+    
     constructor(
-        private readonly targetScorer: TargetScoringEngine,
         private readonly shards: Map<number, Shard>,
-        private readonly shardPaths: Record<string, ShardPath>
-    ) {}
-
-    private cleanPoints(pts: Record<FactionId, number>): FactionPoints {
-        const cleanResult: FactionPoints = {};
-        for (const [faction, value] of Object.entries(pts)) {
-            if (value > 0) {
-                cleanResult[faction as FactionId] = roundToDecimalPlaces(value, 2);
-            }
-        }
-        return cleanResult;
+        private readonly shouldCalculateScore: boolean = false,
+        shardPaths?: Record<string, ShardPath>,
+        private readonly targetScorer?: TargetScoringEngine,
+    ) {
+        this.allShardMoveTelemetry = [...shards.values()]
+            .flatMap((shard) => shard.history)
+            .filter((h) => ["jump", "link", "no move"].includes(h.action));
+        this.scoredLinks = Object.values(shardPaths ?? {})
+            .flatMap((shardPath) => shardPath.links)
+            .filter((link): link is Link & { align: FactionId } => 
+                link.align !== "NEU" && link.moves.some((m) => Boolean(m.scoredRules?.length)));
     }
 
-    /**
-     * Gathers all shard movements in the jump window to determine action count and actual end.
-     */
-    private collectWindowHistory(windowBounds: JumpWindowBounds): ShardTelemetryEntry[] {
-        const jumpHistory: ShardTelemetryEntry[] = [];
-        for (const s of this.shards.values()) {
-            if (!s?.history) continue;
-            for (const h of s.history) {
-                if (isMovementInWindow(h, windowBounds)) {
-                    jumpHistory.push(h);
-                }
+    private calculateJumpWindowScoring(scheduledStart: number, actualEnd: number): WindowScoringResult | undefined {
+        const windowScoredMoves = this.scoredLinks.flatMap((link) =>
+            link.moves
+                .filter((m) =>
+                    m.moveTime >= scheduledStart
+                    && m.moveTime <= actualEnd
+                    && Boolean(m.scoredRules?.length)
+                )
+                .map((move) => ({ faction: link.align, move }))
+        );
+
+        const jumpPoints: FactionPoints = createFactionPoints();
+        let jumpsBreakdown: Partial<Record<FactionId, Record<string, number>>> | undefined;
+        let mismatchedJumps: FactionCounts | undefined;
+        
+        for (const { faction, move } of windowScoredMoves) {
+            if(move.totalPoints) {
+                jumpPoints[faction] = roundToDecimalPlaces((jumpPoints[faction] ?? 0) + move.totalPoints, 1);
             }
-        }
-        return jumpHistory;
-    }
-
-    private aggregateLink(
-        link: Link,
-        windowBounds: JumpWindowBounds
-    ): { points: number; breakdown: Record<string, number>; mismatchedJumps: number } {
-        let points = 0;
-        const breakdown: Record<string, number> = {};
-        let mismatchedJumps = 0;
-
-        for (const move of link.moves) {
-            if (!isMovementInWindow({ action: "link", moveTime: move.moveTime }, windowBounds) || !move.scoredRules?.length) {
-                continue;
+            const scoredRules = move.scoredRules ?? [];
+            for (const ruleId of scoredRules) {
+                jumpsBreakdown ??= {};
+                const factionJumpsBreakdown = (jumpsBreakdown[faction] ??= {});
+                factionJumpsBreakdown[ruleId] = (factionJumpsBreakdown[ruleId] ?? 0) + 1;
             }
-
-            points += move.totalPoints ?? 0;
-
-            for (const ruleId of move.scoredRules) {
-                breakdown[ruleId] = (breakdown[ruleId] ?? 0) + 1;
-            }
-
             if (isMoveMismatched(move, this.shards)) {
-                mismatchedJumps++;
+                mismatchedJumps ??= {};
+                mismatchedJumps[faction] = (mismatchedJumps[faction] ?? 0) + 1;
             }
         }
 
-        return { points, breakdown, mismatchedJumps };
+        const goalResult = this.targetScorer?.scoreJumpWindow(scheduledStart, actualEnd);
+        if (!goalResult && windowScoredMoves.length === 0) return undefined;
+
+        return {
+            scoring: {
+                jumpsBreakdown,
+                goalsBreakdown: goalResult?.goalsBreakdown,
+                mismatchedJumps
+            },
+            windowPoints: {
+                total: sumFactionTotals([jumpPoints, goalResult?.jumpWindowPoints]),
+                jumps: windowScoredMoves.length > 0 ? jumpPoints : undefined,
+                goals: goalResult?.jumpWindowPoints
+            },
+        };
     }
 
-    /**
-     * Aggregates pre-scored shard link movements that occurred within the jump window.
-     */
-    private aggregateLinkScores(windowBounds: JumpWindowBounds): ScoredLinkAggregation {
-        const linkPoints: Record<FactionId, number> = { RES: 0, ENL: 0, MAC: 0 };
-        const linksBreakdown: Partial<Record<FactionId, Record<string, number>>> = {};
-        const mismatchedScoringJumps: Partial<Record<FactionId, number>> = {};
-
-        const allLinks = Object.values(this.shardPaths).flatMap((p) => p.links);
-
-        for (const link of allLinks) {
-            if (link.align === "NEU") {
-                continue;
-            }
-            const faction = link.align;
-            const result = this.aggregateLink(link, windowBounds);
-
-            linkPoints[faction] += result.points;
-
-            if (Object.keys(result.breakdown).length > 0) {
-                const teamBreakdown = linksBreakdown[faction] ??= {};
-                for (const [ruleId, count] of Object.entries(result.breakdown)) {
-                    teamBreakdown[ruleId] = (teamBreakdown[ruleId] ?? 0) + count;
-                }
-            }
-
-            if (result.mismatchedJumps > 0) {
-                mismatchedScoringJumps[faction] = (mismatchedScoringJumps[faction] ?? 0) + result.mismatchedJumps;
-            }
+    private countJumpsByFaction(jumpEntries: ShardTelemetryEntry[]): FactionCounts | undefined {
+        let counts: FactionCounts | undefined;
+        for (const entry of jumpEntries) {
+            if (!entry.align || entry.align === "NEU") continue;
+            counts ??= {};
+            counts[entry.align] = (counts[entry.align] ?? 0) + 1;
         }
-
-        return { linkPoints, linksBreakdown, mismatchedScoringJumps };
+        return counts;
     }
 
-    public buildWaveWindows(wave: ShardWaveTimeline): WaveWindowsResult {
-        if (!wave.shardsActions) {
+    public buildWaveJumpWindows(timeline: ShardWaveTimeline): WaveJumpWindowsResult {
+        if (!timeline.shardsActions) {
             throw new Error("shardsActions must be provided in the event blueprint.");
         }
-
-        const jumpActions = wave.shardsActions.filter((a) => a.action === "jump");
-
+        const jumpActions = timeline.shardsActions.filter((action) => action.action === "jump");
+        
         if (jumpActions.length > 0) {
             const firstJumpTime = jumpActions[0]!.time;
-            for (const s of this.shards.values()) {
-                for (const h of s.history) {
-                    if (["jump", "link", "no move"].includes(h.action)) {
-                        if (h.moveTime >= wave.start && h.moveTime < firstJumpTime) {
-                            console.warn(`[ShardJumpWindowBuilder] Orphaned jump/link movement detected at time ${h.moveTime} (before first scheduled jump at ${firstJumpTime}). This movement will not be scored.`);
-                        }
-                    }
-                }
+
+            const orphanedTelemetry = this.allShardMoveTelemetry
+                .filter((telemetryEntry) => 
+                    telemetryEntry.moveTime >= timeline.start &&
+                    telemetryEntry.moveTime < firstJumpTime
+                );
+            if (orphanedTelemetry.length > 0) {
+                console.warn(`[ShardJumpWindowBuilder] ${orphanedTelemetry.length} orphaned movement telemetry detected before first scheduled jump at ${firstJumpTime}.`);
             }
         }
 
         const shardJumpWindows: ShardJumpWindow[] = [];
-        const waveTotalPoints: Record<FactionId, number> = { RES: 0, ENL: 0, MAC: 0 };
-        const waveLinksPoints: Record<FactionId, number> = { RES: 0, ENL: 0, MAC: 0 };
-        const waveGoalsPoints: Record<FactionId, number> = { RES: 0, ENL: 0, MAC: 0 };
 
-        for (const [i, act] of jumpActions.entries()) {
-            const jumpNumber = i + 1;
-            const nextWindowStart = jumpActions[i + 1]?.time;
-            const windowBounds: JumpWindowBounds = {
-                windowStart: act.time,
-                ...(nextWindowStart !== undefined && { nextWindowStart }),
-                waveStart: wave.start,
-                waveEnd: wave.end
-            };
+        let wavePoints: PointsSummary | undefined;
+        for (const [index, act] of jumpActions.entries()) {
+            const nextWindowStart = jumpActions[index + 1]?.time;
+            
+            const windowActions = this.allShardMoveTelemetry
+            .filter((h) => 
+                h.moveTime >= act.time &&
+                (nextWindowStart === undefined ? h.moveTime <= timeline.end : h.moveTime < nextWindowStart)
+            );
+            if(windowActions.length === 0) continue;
 
-            const jumpHistory = this.collectWindowHistory(windowBounds);
-
-            if (jumpHistory.length === 0) {
-                continue;
+            let jumps, windowScoringResult;
+            const actualEnd = Math.max(...windowActions.map((action) => action.moveTime));
+        
+            const windowJumpActions = windowActions.filter((h) => h.action === "link");
+            if(windowJumpActions.length > 0) {
+                jumps = this.countJumpsByFaction(windowJumpActions);
             }
-
-            const { linkPoints, linksBreakdown, mismatchedScoringJumps } = this.aggregateLinkScores(windowBounds);
-            const goalResult = this.targetScorer.scoreJumpWindow(windowBounds);
-
-            const jumpWindowPoints: Record<FactionId, number> = {
-                RES: (linkPoints.RES ?? 0) + (goalResult.jumpWindowPoints.RES ?? 0),
-                ENL: (linkPoints.ENL ?? 0) + (goalResult.jumpWindowPoints.ENL ?? 0),
-                MAC: (linkPoints.MAC ?? 0) + (goalResult.jumpWindowPoints.MAC ?? 0),
-            };
-
-            for (const f of ["RES", "ENL", "MAC"] as FactionId[]) {
-                waveLinksPoints[f] = (waveLinksPoints[f] ?? 0) + (linkPoints[f] ?? 0);
-                waveGoalsPoints[f] = (waveGoalsPoints[f] ?? 0) + (goalResult.jumpWindowPoints[f] ?? 0);
-                waveTotalPoints[f] = (waveTotalPoints[f] ?? 0) + (jumpWindowPoints[f] ?? 0);
+            
+            if(this.shouldCalculateScore) {
+                windowScoringResult = this.calculateJumpWindowScoring(act.time, actualEnd);
+                
+                const windowPoints = windowScoringResult?.windowPoints;
+                wavePoints ??= { total: createFactionPoints() };
+                if(windowPoints?.goals) {
+                    wavePoints.goals = sumFactionTotals([wavePoints.goals, windowPoints?.goals])
+                }
+                if(windowPoints?.jumps) {
+                    wavePoints.jumps = sumFactionTotals([wavePoints.jumps, windowPoints?.jumps])
+                }
+                wavePoints.total = sumFactionTotals([wavePoints.total, windowPoints?.total])
             }
-
-            const cleanWindowTotal = this.cleanPoints(jumpWindowPoints);
-            const cleanWindowLinks = this.cleanPoints(linkPoints);
-            const cleanWindowGoals = this.cleanPoints(goalResult.jumpWindowPoints);
-
-            const windowPoints: PointsSummary = {
-                ...(Object.keys(cleanWindowTotal).length > 0 && { total: cleanWindowTotal }),
-                ...(Object.keys(cleanWindowLinks).length > 0 && { links: cleanWindowLinks }),
-                ...(Object.keys(cleanWindowGoals).length > 0 && { goals: cleanWindowGoals }),
-            };
-
+            
             shardJumpWindows.push({
-                scheduledStart: windowBounds.windowStart,
-                actualEnd: Math.max(...jumpHistory.map((h) => h.moveTime)),
-                jumpNumber,
-                actionCount: jumpHistory.length,
-                ...(Object.keys(windowPoints).length > 0 && { points: windowPoints }),
-                ...(Object.keys(linksBreakdown).length > 0 && { linksBreakdown }),
-                ...(Object.keys(goalResult.goalsBreakdown).length > 0 && { goalsBreakdown: goalResult.goalsBreakdown }),
-                ...(Object.keys(mismatchedScoringJumps).length > 0 && { mismatchedScoringJumps }),
+                windowNumber: index + 1,
+                scheduledStart: act.time,
+                actualEnd,
+                actionCount: windowActions.length,
+                jumps,
+                scoring: windowScoringResult?.scoring
             });
         }
 
-        const cleanedTotal = this.cleanPoints(waveTotalPoints);
-        const cleanedLinks = this.cleanPoints(waveLinksPoints);
-        const cleanedGoals = this.cleanPoints(waveGoalsPoints);
-
-        const totalPoints: PointsSummary = {
-            ...(Object.keys(cleanedTotal).length > 0 && { total: cleanedTotal }),
-            ...(Object.keys(cleanedLinks).length > 0 && { links: cleanedLinks }),
-            ...(Object.keys(cleanedGoals).length > 0 && { goals: cleanedGoals })
-        };
-
         return {
             shardJumpWindows,
-            points: totalPoints
+            wavePoints
         };
     }
 }

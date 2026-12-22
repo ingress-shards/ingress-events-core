@@ -44,7 +44,7 @@ describe("ConfigRegistry", () => {
             }
         },
         linkScoringRules: {
-            "default_jump": {
+            "jump_any_1p": {
                 label: "Jumps",
                 points: 1
             }
@@ -68,7 +68,7 @@ describe("ConfigRegistry", () => {
                                 targetMechanics: "test-target-mech",
                                 jumpGroupSize: 3,
                                 scoring: {
-                                    linkRules: ["default_jump"],
+                                    linkRules: ["jump_any_1p"],
                                     wavePointAggregation: [[1, 2, 3, 4, 5, 6]]
                                 }
                             }
@@ -306,15 +306,12 @@ describe("ConfigRegistry", () => {
             realGeocode as SeasonGeocode
         );
 
-        // Pre-2026 Anomaly (default_jump only, no goalRules, no seasonPoints)
+        // Pre-2026 Anomaly (legacy incomplete data: zero scoring rules)
         const erasedMemAnomaly = registry.getSitesForSeason("2024-erasedmem")
             .find((site) => site.geocode.eventType === "ANOMALY");
         expect(erasedMemAnomaly).toBeDefined();
         const erasedAnomalyScoring = registry.getSeasonEvent(erasedMemAnomaly!.geocode.id)?.mechanics.shards?.scoring;
-        expect(erasedAnomalyScoring?.linkRules).toEqual(["default_jump"]);
-        expect(erasedAnomalyScoring?.goalRules).toBeUndefined();
-        expect(erasedAnomalyScoring?.seasonPoints).toBeUndefined();
-        expect(erasedAnomalyScoring?.wavePointAggregation).toBeUndefined();
+        expect(erasedAnomalyScoring).toBeUndefined();
 
         // Skirmish (skirmish_jump_0.5p)
         const erasedMemSkirmish = registry.getSitesForSeason("2024-erasedmem")
@@ -323,11 +320,12 @@ describe("ConfigRegistry", () => {
         const erasedSkirmishScoring = registry.getSeasonEvent(erasedMemSkirmish!.geocode.id)?.mechanics.shards?.scoring;
         expect(erasedSkirmishScoring?.linkRules).toEqual(["skirmish_jump_0.5p"]);
 
-        // 2026 Orion Anomaly -> has wavePointAggregation and goalRules + seasonPoints
+        // 2026 Orion Anomaly -> has wavePointAggregation and goalRules + seasonPointsPool
         const orionEvent = registry.getSeasonEvent("2026-orion-jersey-city");
-        expect(orionEvent?.mechanics.shards?.scoring.wavePointAggregation?.length).toBeGreaterThan(1);
-        expect(orionEvent?.mechanics.shards?.scoring.goalRules?.length).toBeGreaterThan(0);
-        expect(orionEvent?.mechanics.shards?.scoring.seasonPoints).toBeDefined();
+        expect(orionEvent?.mechanics.shards?.scoring?.wavePointAggregation?.length).toBeGreaterThan(1);
+        expect(orionEvent?.mechanics.shards?.scoring?.linkRules).toContain("jump_any_1p");
+        expect(orionEvent?.mechanics.shards?.scoring?.goalRules?.length).toBeGreaterThan(0);
+        expect(orionEvent?.mechanics.shards?.scoring?.seasonPointsPool).toBe(100);
 
         expect(registry.getSeasonEvent("unknown-site")).toBeUndefined();
     });

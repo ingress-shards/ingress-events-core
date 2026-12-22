@@ -2,8 +2,8 @@ import { instant as nowInstant } from "temporal-polyfill/fns/Now";
 import { formatDate, formatDuration, MS_PER_DAY, MS_PER_MINUTE } from "../../common/Date.js";
 import type { ConfigRegistry } from "../../config/ConfigRegistry.js";
 import type { SiteConfig } from "../../config/SiteConfig.js";
-import type { FactionPoints } from "../../sites/Scoring.js";
-import type { SiteAnalysis, SiteState } from "../../sites/Site.js";
+import { getSiteScore, type FactionCounts, type FactionPoints } from "../../sites/Scoring.js";
+import type { SiteState } from "../../sites/Site.js";
 import { ALIGNMENT_COLORS } from "../../visuals/Colors.js";
 import { renderFlagIcon } from "../../visuals/templates/FlagIcon.js";
 import { resolveSiteContext } from "./TooltipContext.js";
@@ -16,10 +16,10 @@ export interface SiteTooltipOptions {
     nowMs?: number | undefined;
 }
 
-const renderScoresSummary = (scores: FactionPoints): string => {
-    const resistance = scores.RES ?? 0;
-    const enlightened = scores.ENL ?? 0;
-    const machina = scores.MAC ?? 0;
+const renderFactionSummary = (totals: FactionCounts): string => {
+    const resistance = totals.RES ?? 0;
+    const enlightened = totals.ENL ?? 0;
+    const machina = totals.MAC ?? 0;
     let html = `<span style="color:${ALIGNMENT_COLORS.RES}">RES: ${resistance} </span><span style="color:${ALIGNMENT_COLORS.ENL}">ENL: ${enlightened} </span>`;
     if (machina > 0) {
         html += `<span style="color:${ALIGNMENT_COLORS.MAC}">MAC: ${machina}</span>`;
@@ -27,34 +27,12 @@ const renderScoresSummary = (scores: FactionPoints): string => {
     return html;
 };
 
-const resolveSiteScores = (analysis?: SiteAnalysis): FactionPoints | undefined => {
-    if (analysis?.seasonPointsResult?.points) {
-        return analysis.seasonPointsResult.points;
-    }
+const renderScoresSummary = (scores: FactionPoints): string => renderFactionSummary(scores);
 
-    let resistance = 0;
-    let enlightened = 0;
-    let machina = 0;
-    let hasJumpWindows = false;
+const renderJumpsSummary = (jumps: FactionCounts): string => `Jumps: ${renderFactionSummary(jumps)}`;
 
-    const waves = Object.values(analysis?.waves ?? {});
-    for (const wave of waves) {
-        if (wave.shardJumpWindows.length > 0) hasJumpWindows = true;
-        resistance += wave.points?.total?.RES ?? 0;
-        enlightened += wave.points?.total?.ENL ?? 0;
-        machina += wave.points?.total?.MAC ?? 0;
-    }
-
-    if (!hasJumpWindows && resistance === 0 && enlightened === 0 && machina === 0) {
-        return;
-    }
-
-    return {
-        RES: resistance,
-        ENL: enlightened,
-        ...(machina > 0 && { MAC: machina }),
-    };
-};
+const hasJumpCounts = (jumps?: FactionCounts): boolean =>
+    (jumps?.RES ?? 0) > 0 || (jumps?.ENL ?? 0) > 0 || (jumps?.MAC ?? 0) > 0;
 
 const countOrnamentedPortals = (siteState?: SiteState): number => {
     let count = 0;
@@ -85,7 +63,9 @@ export const renderSiteTooltip = ({
     const timeZone = siteConfig.geocode.timeZone ?? "UTC";
     const { countryCode } = siteConfig.geocode;
 
-    const scores = resolveSiteScores(siteState?.analysis);
+    const scores = getSiteScore(siteState);
+    const rawJumps = siteState?.analysis?.statistics?.telemetry.jumps;
+    const jumps = !scores && hasJumpCounts(rawJumps) ? rawJumps : undefined;
     const ornamentCount = countOrnamentedPortals(siteState);
     const hasTelemetry = hasSiteTelemetry(siteState);
 
@@ -98,7 +78,7 @@ export const renderSiteTooltip = ({
     if (isActive) {
         const remaining = formatDuration(nowMs, endTimeMs, "long");
         bannerHtml = `<strong>Site Active</strong> - ${remaining} remaining<hr />`;
-    } else if (isWithinGrace && !scores) {
+    } else if (isWithinGrace && !scores && !jumps) {
         bannerHtml = `<strong>Site Complete</strong> - <em>compiling XM telemetry.</em><hr />`;
     }
 
@@ -108,6 +88,8 @@ export const renderSiteTooltip = ({
     let bodyHtml = "";
     if (scores) {
         bodyHtml = renderScoresSummary(scores);
+    } else if (jumps) {
+        bodyHtml = renderJumpsSummary(jumps);
     } else if (hasTelemetry && ornamentCount > 0) {
         bodyHtml = `<em>${ornamentCount} Ornamented Portal${ornamentCount === 1 ? "" : "s"}</em>`;
     } else if (!isBeforeStart && !isActive && !hasTelemetry) {

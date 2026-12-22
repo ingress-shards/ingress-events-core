@@ -2,8 +2,9 @@ import type { FactionId } from "../../common/Alignment.js";
 import { roundToDecimalPlaces } from "../../common/Math.js";
 import type { ConfigRegistry } from "../../config/ConfigRegistry.js";
 import type { SiteConfig } from "../../config/SiteConfig.js";
-import type { WaveState } from "../../sites/Site.js";
+import type { ShardJumpGroup, ShardJumpWindow, WaveState } from "../../sites/Wave.js";
 import type { ShardLinkScoringRule } from "../../types/config/EventBlueprints.js";
+import { escapeHtml } from "../Html.js";
 import { formatJumpGroupTime, getShardJumpGroups } from "../ShardJumpGrouper.js";
 import { resolveFactionWaveContext } from "./TooltipContext.js";
 import type { SiteStateLookup, TooltipContentResolver } from "./TooltipHost.js";
@@ -16,8 +17,30 @@ export interface LinkScoringTooltipOptions {
     jumpGroupSize?: number | undefined;
 }
 
+const getWindowMismatches = (
+    windowItem: ShardJumpWindow,
+    faction: FactionId,
+): number => windowItem.scoring?.mismatchedJumps?.[faction] ?? 0;
+
+const renderMismatchRow = (
+    groups: ShardJumpGroup[],
+    faction: FactionId,
+): string => {
+    const mismatchCells = groups.map((group) => {
+        const count = group.windows.reduce((sum, windowItem) => sum + getWindowMismatches(windowItem, faction), 0);
+        return `<td>${count > 0 ? count : "-"}</td>`;
+    }).join("");
+
+    return `
+            <tr class="tooltip-mismatch">
+                <td>Mismatched Jumps</td>
+                ${mismatchCells}
+                <td>-</td>
+            </tr>`;
+};
+
 /**
- * Renders the HTML content for a link-scoring breakdown popover.
+ * Renders the HTML content for a scored link-rule breakdown popover.
  */
 export const renderLinkScoringTooltip = ({
     siteConfig,
@@ -30,9 +53,13 @@ export const renderLinkScoringTooltip = ({
     const factionClass = faction.toLowerCase();
     const groups = getShardJumpGroups(waveState.shardJumpWindows, jumpGroupSize);
 
+    const groupHeaders = groups
+        .map((group) => `<th>${group.label}<br><small>${formatJumpGroupTime(group, timeZone)}</small></th>`)
+        .join("");
+
     const matchedRuleKeys = new Set<string>();
-    for (const win of waveState.shardJumpWindows) {
-        const linkEntries = Object.entries(win.linksBreakdown?.[faction] ?? {});
+    for (const windowItem of waveState.shardJumpWindows) {
+        const linkEntries = Object.entries(windowItem.scoring?.jumpsBreakdown?.[faction] ?? {});
         for (const [ruleKey, count] of linkEntries) {
             if (count && count > 0) matchedRuleKeys.add(ruleKey);
         }
@@ -45,40 +72,26 @@ export const renderLinkScoringTooltip = ({
         })
         .filter((entry): entry is readonly [string, ShardLinkScoringRule] => Boolean(entry));
 
-    const groupHeaders = groups
-        .map((group) => `<th>${group.label}<br><small>${formatJumpGroupTime(group, timeZone)}</small></th>`)
-        .join("");
-
     let tableRows = matchedRules.map(([ruleKey, rule]) => {
         let totalJumps = 0;
         const rowCells = groups.map((group) => {
-            const count = group.windows.reduce((sum, w) => sum + (w.linksBreakdown?.[faction]?.[ruleKey] ?? 0), 0);
+            const count = group.windows.reduce((sum, windowItem) => sum + (windowItem.scoring?.jumpsBreakdown?.[faction]?.[ruleKey] ?? 0), 0);
             totalJumps += count;
             return `<td>${count > 0 ? count : "-"}</td>`;
         }).join("");
 
-        const pointsEarned = roundToDecimalPlaces(totalJumps * rule.points, 2);
+        const pointsEarned = roundToDecimalPlaces(totalJumps * rule.points, 1);
         return `
             <tr>
-                <td>${rule.label} (${rule.points}pt)</td>
+                <td>${escapeHtml(rule.label)} (${rule.points}pt)</td>
                 ${rowCells}
                 <td class="faction-${factionClass} font-bold">${pointsEarned > 0 ? `${pointsEarned} pts` : "-"}</td>
             </tr>`;
     }).join("");
 
-    const hasMismatches = waveState.shardJumpWindows.some((w) => (w.mismatchedScoringJumps?.[faction] ?? 0) > 0);
+    const hasMismatches = waveState.shardJumpWindows.some((windowItem) => getWindowMismatches(windowItem, faction) > 0);
     if (hasMismatches) {
-        const mismatchCells = groups.map((group) => {
-            const count = group.windows.reduce((sum, w) => sum + (w.mismatchedScoringJumps?.[faction] ?? 0), 0);
-            return `<td>${count > 0 ? count : "-"}</td>`;
-        }).join("");
-
-        tableRows += `
-            <tr class="tooltip-mismatch">
-                <td>Mismatched Jumps</td>
-                ${mismatchCells}
-                <td>-</td>
-            </tr>`;
+        tableRows += renderMismatchRow(groups, faction);
     }
 
     return `

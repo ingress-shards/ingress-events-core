@@ -17,9 +17,9 @@ describe("ShardJumpWindowBuilder", () => {
             shardsActions: waveActions
         };
         const shards = new Map<number, Shard>([
-            [0, { history: [{ action: "jump", moveTime: 1500, portalId: 1, dest: 2, mismatch: { originAlign: "RES", destAlign: "ENL" }, align: "ENL" }] }],
-            [1, { history: [{ action: "jump", moveTime: 1500, portalId: 1, dest: 2, mismatch: { originAlign: "RES", destAlign: "ENL" }, align: "ENL" }] }],
-            [2, { history: [{ action: "jump", moveTime: 1500, portalId: 3, dest: 4, mismatch: { originAlign: "RES", destAlign: "ENL" }, align: "ENL" }] }]
+            [0, { history: [{ action: "link", moveTime: 1500, portalId: 1, dest: 2, mismatch: { originAlign: "RES", destAlign: "ENL" }, align: "RES" }] }],
+            [1, { history: [{ action: "link", moveTime: 1500, portalId: 1, dest: 2, mismatch: { originAlign: "RES", destAlign: "ENL" }, align: "RES" }] }],
+            [2, { history: [{ action: "link", moveTime: 1500, portalId: 3, dest: 4, mismatch: { originAlign: "RES", destAlign: "ENL" }, align: "RES" }] }]
         ]);
 
         const siteShardPaths: Record<string, ShardPath> = {
@@ -40,19 +40,20 @@ describe("ShardJumpWindowBuilder", () => {
 
         const timeline: SiteTimeline = { start: 1000, preEventCutoff: 500, end: 2000, activeDurationMinutes: 17, shards: [wave] };
 
-        const targetScorer = new TargetScoringEngine({}, timeline, shards, {});
-        const builder = new ShardJumpWindowBuilder(targetScorer, shards, siteShardPaths);
-        const { shardJumpWindows: windows } = builder.buildWaveWindows(wave);
+        const targetScorer = new TargetScoringEngine({}, timeline, {}, shards);
+        const builder = new ShardJumpWindowBuilder(shards, true, siteShardPaths, targetScorer);
+        const { shardJumpWindows: windows } = builder.buildWaveJumpWindows(wave);
 
         expect(windows).toHaveLength(1);
-        expect(windows[0]!.jumpNumber).toBe(1);
+        expect(windows[0]!.windowNumber).toBe(1);
         expect(windows[0]!.scheduledStart).toBe(1500);
         expect(windows[0]!.actualEnd).toBe(1500);
         expect(windows[0]!.actionCount).toBe(3);
+        expect(windows[0]!.jumps).toEqual({ RES: 3 });
 
         // 3 shards jumped with alignment mismatches (2 on link "1-2" and 1 on link "3-4").
-        // The links are aligned to RES, so the number of mismatched scoring jumps should be 3 for RES.
-        expect(windows[0]!.mismatchedScoringJumps).toEqual({ RES: 3 });
+        // The links are aligned to RES, so the number of mismatched jumps should be 3 for RES.
+        expect(windows[0]!.scoring?.mismatchedJumps).toEqual({ RES: 3 });
     });
 
     it("should correctly attribute movements across multiple jump windows and skip empty windows", () => {
@@ -82,23 +83,20 @@ describe("ShardJumpWindowBuilder", () => {
             ]}]
         ]);
 
-        const timeline: SiteTimeline = { start: 1000, preEventCutoff: 500, end: 2000, activeDurationMinutes: 17, shards: [wave] };
-
-        const targetScorer = new TargetScoringEngine({}, timeline, shards, {});
-        const builder = new ShardJumpWindowBuilder(targetScorer, shards, {});
-        const { shardJumpWindows: windows } = builder.buildWaveWindows(wave);
+        const builder = new ShardJumpWindowBuilder(shards, false);
+        const { shardJumpWindows: windows } = builder.buildWaveJumpWindows(wave);
 
         // Window 1 (1500) has shard 0 at 1500 and shard 1 at 1650 -> count 2
         // Window 2 (1800) has shard 0 at 1800 -> count 1
         // Window 3 (1950) has no movements -> skipped
         expect(windows).toHaveLength(2);
 
-        expect(windows[0]!.jumpNumber).toBe(1);
+        expect(windows[0]!.windowNumber).toBe(1);
         expect(windows[0]!.scheduledStart).toBe(1500);
         expect(windows[0]!.actualEnd).toBe(1650);
         expect(windows[0]!.actionCount).toBe(2);
 
-        expect(windows[1]!.jumpNumber).toBe(2);
+        expect(windows[1]!.windowNumber).toBe(2);
         expect(windows[1]!.scheduledStart).toBe(1800);
         expect(windows[1]!.actualEnd).toBe(1800);
         expect(windows[1]!.actionCount).toBe(1);
@@ -114,7 +112,7 @@ describe("ShardJumpWindowBuilder", () => {
             shardsActions: waveActions
         };
         const shards = new Map<number, Shard>([
-            [0, { history: [{ action: "link", moveTime: 1500, portalId: 1, dest: 2 }] }]
+            [0, { history: [{ action: "link", moveTime: 1500, portalId: 1, dest: 2, align: "RES" }] }]
         ]);
 
         const siteShardPaths: Record<string, ShardPath> = {
@@ -130,17 +128,96 @@ describe("ShardJumpWindowBuilder", () => {
             }
         };
 
-        const timeline: SiteTimeline = { start: 1000, preEventCutoff: 500, end: 2000, activeDurationMinutes: 17, shards: [wave] };
-
-        const targetScorer = new TargetScoringEngine({}, timeline, shards, {});
-        const builder = new ShardJumpWindowBuilder(targetScorer, shards, siteShardPaths);
-        const { shardJumpWindows: windows, points } = builder.buildWaveWindows(wave);
+        const builder = new ShardJumpWindowBuilder(shards, true, siteShardPaths);
+        const { shardJumpWindows: windows, wavePoints: points } = builder.buildWaveJumpWindows(wave);
 
         expect(windows).toHaveLength(1);
-        expect(windows[0]!.points?.total?.RES).toBe(2);
-        expect(windows[0]!.linksBreakdown?.RES).toEqual({ jump_rule: 1 });
-        expect(points.links!.RES).toBe(2);
-        expect(points.total!.RES).toBe(2);
+        expect(windows[0]!.jumps).toEqual({ RES: 1 });
+        expect(windows[0]!.scoring?.jumpsBreakdown?.RES).toEqual({ jump_rule: 1 });
+        expect(points!.jumps!.RES).toBe(2);
+        expect(points!.total.RES).toBe(2);
+    });
+
+    it("separates physical jumps from scored breakdown and omits unscored mismatches", () => {
+        const wave: ShardWaveTimeline = {
+            waveNumber: 1,
+            start: 1000,
+            end: 2000,
+            expectedShards: 5,
+            shardsActions: [{ action: "jump", time: 1500 }]
+        };
+        const shards = new Map<number, Shard>([
+            [0, { history: [{ action: "link", moveTime: 1500, portalId: 1, dest: 2, align: "RES", mismatch: { originAlign: "ENL" } }] }],
+            [1, { history: [{ action: "link", moveTime: 1500, portalId: 1, dest: 2, align: "RES" }] }]
+        ]);
+        const siteShardPaths: Record<string, ShardPath> = {
+            "1-2": {
+                distance: 100,
+                links: [{
+                    linkTime: 1200,
+                    align: "RES",
+                    moves: [
+                        { origin: 1, dest: 2, shardId: 0, moveTime: 1500 },
+                        { origin: 1, dest: 2, shardId: 1, moveTime: 1500, scoredRules: ["rule1"], totalPoints: 1 }
+                    ]
+                }]
+            }
+        };
+        const builder = new ShardJumpWindowBuilder(shards, true, siteShardPaths);
+        const { shardJumpWindows: windows, wavePoints: points } = builder.buildWaveJumpWindows(wave);
+
+        expect(windows).toHaveLength(1);
+        expect(windows[0]!.jumps).toEqual({ RES: 2 });
+        expect(windows[0]!.scoring?.mismatchedJumps).toBeUndefined();
+        expect(windows[0]!.scoring?.jumpsBreakdown).toEqual({ RES: { rule1: 1 } });
+        expect(points!.total).toEqual({ RES: 1, ENL: 0 });
+    });
+
+    it("counts all non-neutral link moves cleanly when no rules are scored", () => {
+        const wave: ShardWaveTimeline = {
+            waveNumber: 1,
+            start: 1000,
+            end: 2000,
+            expectedShards: 5,
+            shardsActions: [{ action: "jump", time: 1500 }]
+        };
+        const shards = new Map<number, Shard>([
+            [0, { history: [{ action: "link", moveTime: 1500, portalId: 1, dest: 2, align: "RES", mismatch: { originAlign: "ENL" } }] }],
+            [1, { history: [{ action: "link", moveTime: 1500, portalId: 3, dest: 4, align: "ENL" }] }],
+            [2, { history: [{ action: "link", moveTime: 1500, portalId: 5, dest: 6, align: "NEU" }] }]
+        ]);
+        const siteShardPaths: Record<string, ShardPath> = {
+            "1-2": {
+                distance: 100,
+                links: [{
+                    linkTime: 1200,
+                    align: "RES",
+                    moves: [{ origin: 1, dest: 2, shardId: 0, moveTime: 1500 }]
+                }]
+            },
+            "3-4": {
+                distance: 100,
+                links: [{
+                    linkTime: 1200,
+                    align: "ENL",
+                    moves: [{ origin: 3, dest: 4, shardId: 1, moveTime: 1500 }]
+                }]
+            },
+            "5-6": {
+                distance: 100,
+                links: [{
+                    linkTime: 1200,
+                    align: "NEU",
+                    moves: [{ origin: 5, dest: 6, shardId: 2, moveTime: 1500 }]
+                }]
+            }
+        };
+        const builder = new ShardJumpWindowBuilder(shards, false, siteShardPaths);
+        const { shardJumpWindows: windows } = builder.buildWaveJumpWindows(wave);
+
+        expect(windows).toHaveLength(1);
+        expect(windows[0]!.jumps).toEqual({ RES: 1, ENL: 1 });
+        expect(windows[0]!.scoring).toBeUndefined();
     });
 
     it("should score goal arrivals via TargetScoringEngine", () => {
@@ -179,17 +256,16 @@ describe("ShardJumpWindowBuilder", () => {
             targets: [{ waveNumber: 1, start: 1000, end: 2000 }]
         };
 
-        const targetScorer = new TargetScoringEngine(goalRules, timeline, shards, portals);
-        const builder = new ShardJumpWindowBuilder(targetScorer, shards, {});
-        const { shardJumpWindows: windows, points } = builder.buildWaveWindows(wave);
+        const targetScorer = new TargetScoringEngine(goalRules, timeline, portals, shards);
+        const builder = new ShardJumpWindowBuilder(shards, true, {}, targetScorer);
+        const { shardJumpWindows: windows, wavePoints: points } = builder.buildWaveJumpWindows(wave);
 
         expect(windows).toHaveLength(1);
-        expect(windows[0]!.points?.total?.RES).toBe(5);
-        expect(windows[0]!.goalsBreakdown?.RES).toEqual([
+        expect(windows[0]!.scoring?.goalsBreakdown?.RES).toEqual([
             { portalId: 2, scoredCount: 1 }
         ]);
-        expect(points.goals!.RES).toBe(5);
-        expect(points.total!.RES).toBe(5);
-        expect(points.links).toBeUndefined();
+        expect(points!.goals!.RES).toBe(5);
+        expect(points!.total.RES).toBe(5);
+        expect(points!.jumps).toBeUndefined();
     });
 });

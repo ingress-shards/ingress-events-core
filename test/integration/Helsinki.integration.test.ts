@@ -62,33 +62,34 @@ describe("Helsinki Integration Analysis", () => {
 
         // Assertions on site-wide statistics
         expect(analysis.statistics).toBeDefined();
-        expect(analysis.statistics!.shards.moving).toBe(137);
-        expect(analysis.statistics!.shards.nonMoving).toBe(1);
-        expect(analysis.statistics!.links).toBe(393);
-        expect(analysis.statistics!.paths).toBe(373);
-        expect(analysis.statistics!.targets).toBe(72);
+        expect(analysis.statistics!.telemetry.shards.moving).toBe(137);
+        expect(analysis.statistics!.telemetry.shards.nonMoving).toBe(1);
+        expect(analysis.statistics!.telemetry.links).toBe(393);
+        expect(analysis.statistics!.telemetry.paths).toBe(373);
+        expect(analysis.statistics!.telemetry.targets).toBe(72);
         expect(analysis.statistics!.mismatchedMoves).toBe(3);
-        expect(analysis.waves[3]?.shardJumpWindows.some(w => w.mismatchedScoringJumps?.ENL === 1)).toBe(true);
-        expect(analysis.waves[5]?.shardJumpWindows.some(w => w.mismatchedScoringJumps?.ENL === 1)).toBe(true);
+        expect(analysis.statistics!.telemetry.jumps?.RES).toBeGreaterThan(0);
+        expect(analysis.statistics!.telemetry.jumps?.ENL).toBeGreaterThan(0);
+        expect(analysis.statistics!.scoring?.links).toBe(392);
+        expect(analysis.statistics!.scoring?.paths).toBe(372);
+        expect(analysis.statistics!.scoring?.jumps?.RES).toBeGreaterThan(0);
+        expect(analysis.statistics!.scoring?.jumps?.ENL).toBeGreaterThan(0);
+        expect(analysis.waves[3]?.shardJumpWindows.some(w => w.scoring?.mismatchedJumps?.ENL === 1)).toBe(true);
+        expect(analysis.waves[5]?.shardJumpWindows.some(w => w.scoring?.mismatchedJumps?.ENL === 1)).toBe(true);
 
         // Assertions on wave statistics
         expect(analysis.waves[1]?.statistics).toBeDefined();
-        expect(analysis.waves[1]?.statistics!.targets).toBe(12);
-        expect(analysis.waves[1]?.statistics!.shards.moving).toBeGreaterThan(0);
-        
+        expect(analysis.waves[1]?.statistics!.telemetry.targets).toBe(12);
+        expect(analysis.waves[1]?.statistics!.telemetry.shards.moving).toBeGreaterThan(0);
 
-
-
-
-
-
-        
         // Assertions on final scoring
-        expect(analysis.seasonPointsResult).toBeDefined();
-        expect(analysis.seasonPointsResult!.points.RES).toBe(82.1);
-        expect(analysis.seasonPointsResult!.points.ENL).toBe(17.9);
-        expect(analysis.seasonPointsResult!.contributingWaves?.RES).toEqual([1, 4, 5]);
-        expect(analysis.seasonPointsResult!.contributingWaves?.ENL).toEqual([2, 3, 6]);
+        expect(analysis.scores).toBeDefined();
+        expect(analysis.scores!.raw.RES).toBeGreaterThan(0);
+        expect(analysis.scores!.raw.ENL).toBeGreaterThan(0);
+        expect(analysis.scores!.season?.RES).toBe(82.1);
+        expect(analysis.scores!.season?.ENL).toBe(17.9);
+        expect(analysis.scores!.contributingWaves?.RES).toEqual([1, 4, 5]);
+        expect(analysis.scores!.contributingWaves?.ENL).toEqual([2, 3, 6]);
 
         expect(analysis.shardPaths).toBeDefined();
     }, 15000);

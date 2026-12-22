@@ -182,7 +182,7 @@
     }
   },
   "linkScoringRules": {
-    "default_jump": { "label": "Shard Jump", "points": 1 },
+    "jump_any_1p": { "label": "Shard Jump", "points": 1 },
     "anomaly_zone_arrival_499.5": {
       "label": "Jump > 499.5m to Zone Portal",
       "conditions": { "minDistance": 499.5, "ornaments": ["ap1", "ap2", "ap3"] },

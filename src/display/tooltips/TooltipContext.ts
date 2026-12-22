@@ -1,7 +1,8 @@
 import { FACTION_IDS, type FactionId } from "../../common/Alignment.js";
 import type { ConfigRegistry } from "../../config/ConfigRegistry.js";
 import type { SiteConfig } from "../../config/SiteConfig.js";
-import type { SiteState, WaveState } from "../../sites/Site.js";
+import type { SiteState } from "../../sites/Site.js";
+import type { WaveState } from "../../sites/Wave.js";
 import type { SeasonEvent } from "../../types/index.js";
 import type { SiteStateLookup } from "./TooltipHost.js";
 
