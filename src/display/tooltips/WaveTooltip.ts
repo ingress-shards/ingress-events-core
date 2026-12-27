@@ -75,7 +75,7 @@ export const renderWaveTooltip = ({
                         <th>Actions</th>${hasDuration ? "<th>Duration</th>" : ""}
                     </tr>
                 </thead>
-                <tbody>${tableRows}</tbody>
+                <tbody>${tableRows || `<tr><td colspan="${hasDuration ? 3 : 2}">No jumps recorded</td></tr>`}</tbody>
             </table>
         </div>`;
 };

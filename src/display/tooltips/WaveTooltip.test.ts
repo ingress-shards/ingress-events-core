@@ -5,7 +5,7 @@ import type { SiteConfig } from "../../config/SiteConfig.js";
 import type { SiteState } from "../../sites/Site.js";
 import type { WaveState } from "../../sites/Wave.js";
 
-const createSiteConfig = (waveCount = 2): SiteConfig => ({
+const createSiteConfig = (waveCount = 2, hasTargets = false): SiteConfig => ({
     seasonId: "season-1",
     geocode: {
         id: "site-1",
@@ -31,6 +31,9 @@ const createSiteConfig = (waveCount = 2): SiteConfig => ({
                 end: start + 1_800_000,
                 expectedShards: 5,
             };
+        }),
+        ...(hasTargets && {
+            targets: [{ waveNumber: 1, start: 1_780_315_200_000, end: 1_780_317_000_000 }],
         }),
     },
 });
@@ -82,6 +85,20 @@ describe("renderWaveTooltip", () => {
         const html = renderWaveTooltip({ siteConfig: createSiteConfig(), waveNum: 1, waveState, jumpGroupSize: 2 });
         expect(html).toContain("J1-2");
         expect(html).not.toContain("<th>Duration</th>");
+    });
+
+    it("renders empty-state row instead of empty tbody for pre-Jump-1 waves with no jump windows", () => {
+        const waveState: WaveState = {
+            shardJumpWindows: [],
+            statistics: { telemetry: { shards: { moving: 0, nonMoving: 0 }, links: 0, paths: 0, targets: 8 } },
+        };
+
+        const html = renderWaveTooltip({ siteConfig: createSiteConfig(2, true), waveNum: 1, waveState });
+        expect(html).toContain("<strong>Wave 1 Summary</strong>");
+        expect(html).toContain("Shards: 0 / Targets: 8");
+        expect(html).not.toContain("<th>Duration</th>");
+        expect(html).toContain('<tr><td colspan="2">No jumps recorded</td></tr>');
+        expect(html).not.toMatch(/<tbody\b[^>]*>\s*<\/tbody>/i);
     });
 });
 
